@@ -1,7 +1,9 @@
 /*==========================================================
-VIVEK SAI KATURI PORTFOLIO - SUPABASE ADMIN CMS CONTROLLER
-Full CRUD for all sections + Supabase Storage uploads +
-Admin Auth login + Change Password (server-side verified).
+VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
+• Automatic icons from names (zero manual icon inputs)
+• Clean collapsible cards (click any row to edit)
+• Unified project case studies (project.html?slug=...)
+• Supabase Storage uploads + server-side Change Password
 ==========================================================*/
 
 (function () {
@@ -19,18 +21,18 @@ Admin Auth login + Change Password (server-side verified).
     ];
 
     const TAB_META = {
-        overview: ["Overview & Sync", "Check database status, push initial data, and export/import backups."],
-        site: ["Site & Resume", "Update your brand initials, resume PDF, social links, and footer copyright."],
-        home: ["Home Page", "Edit the hero section, typing words, featured projects, tech stack, stats, and CTA."],
-        about: ["About Page", "Edit your avatar photo, bio paragraphs, quick stats, info cards, and focus pillars."],
-        experience: ["Experience", "Add, reorder, or remove internships and upload completion certificates (image + PDF)."],
-        skills: ["Skills", "Manage skill categories and individual skills. Updates both Skills page and Home orbit."],
-        projects: ["Projects", "Add, edit, or reorder projects and full case study pages (new projects open at project.html?slug=...)."],
-        education: ["Education", "Manage your academic timeline entries and highlights."],
-        achievements: ["Achievements", "Update highlight boxes, prizes, hackathons, and optional certificate uploads."],
-        certifications: ["Certifications", "Add, reorder, or edit certificates with image/PDF upload and official verification links."],
-        contact: ["Contact Page", "Edit contact intro, email, phone, social handles, and location."],
-        security: ["Password & Security", "Change your Supabase Admin password or review access settings."]
+        overview: ["Overview & Sync", "Database status, one-click sync, and JSON backups."],
+        site: ["Site & Resume", "Brand initials, global resume PDF, social links, and copyright."],
+        home: ["Home Page", "Hero headline, typing titles, featured projects, tech stack, and stats."],
+        about: ["About Page", "Avatar photo, bio, quick stats, info cards, and focus pillars."],
+        experience: ["Experience", "Internships and completion certificates (icons update automatically)."],
+        skills: ["Skills", "Categories and skills — syncs with both Skills page and Home orbit."],
+        projects: ["Projects", "Every project shares one dynamic case study page (project.html?slug=...)."],
+        education: ["Education", "Academic timeline entries and highlights."],
+        achievements: ["Achievements", "Hackathon wins, honors, and optional prize certificates."],
+        certifications: ["Certifications", "Provider logos are assigned automatically from the issuer or title."],
+        contact: ["Contact Page", "Email, phone, social links, and location."],
+        security: ["Password & Security", "Change your Supabase Admin password across all devices."]
     };
 
     let sb = null;
@@ -38,6 +40,8 @@ Admin Auth login + Change Password (server-side verified).
     let state = deepClone(window.PORTFOLIO_DEFAULTS || {});
     let activeTab = "overview";
     let syncedSections = new Set();
+    let dirtySections = new Set();
+    let expandedKeys = new Set(); // tracks open accordion card keys like "certifications:0"
 
     const loginView = document.getElementById("admin-login-view");
     const dashView = document.getElementById("admin-dashboard-view");
@@ -49,9 +53,17 @@ Admin Auth login + Change Password (server-side verified).
     const tabTitleEl = document.getElementById("admin-tab-title");
     const tabSubEl = document.getElementById("admin-tab-subtitle");
     const saveBtn = document.getElementById("admin-save-section-btn");
+    const topbarActions = document.querySelector(".admin-topbar-actions");
     const userEmailEl = document.getElementById("admin-user-email");
     const logoutBtn = document.getElementById("admin-logout-btn");
     const toastEl = document.getElementById("admin-toast");
+
+    // Insert subtle unsaved indicator beside Save button
+    const unsavedPill = document.createElement("span");
+    unsavedPill.id = "unsaved-pill";
+    unsavedPill.className = "unsaved-pill hidden";
+    unsavedPill.innerHTML = `<span class="unsaved-dot"></span> Unsaved changes`;
+    topbarActions?.insertBefore(unsavedPill, saveBtn);
 
     function deepClone(obj) {
         return JSON.parse(JSON.stringify(obj));
@@ -73,13 +85,58 @@ Admin Auth login + Change Password (server-side verified).
             .replace(/^-+|-+$/g, "") || `project-${Date.now()}`;
     }
 
-    let _toastTimer = null;
+    function autoIcon(text, ctx, fallback) {
+        if (typeof window.resolveIcon === "function") {
+            return window.resolveIcon(text, ctx, fallback);
+        }
+        return fallback || "ri-star-line";
+    }
+
     function toast(msg, isError = false) {
         toastEl.textContent = msg;
         toastEl.classList.toggle("error", Boolean(isError));
         toastEl.classList.add("show");
-        clearTimeout(_toastTimer);
-        _toastTimer = setTimeout(() => toastEl.classList.remove("show"), 3200);
+        clearTimeout(toast._t);
+        toast._t = setTimeout(() => toastEl.classList.remove("show"), 3000);
+    }
+
+    function updateUnsavedUI() {
+        const isDirty = SECTIONS.includes(activeTab) && dirtySections.has(activeTab);
+        unsavedPill.classList.toggle("hidden", !isDirty);
+    }
+
+    function markDirty(section) {
+        if (SECTIONS.includes(section)) {
+            dirtySections.add(section);
+            updateUnsavedUI();
+        }
+    }
+
+    function getByPath(obj, path) {
+        return path.split(".").reduce((acc, k) => (acc == null ? undefined : acc[k]), obj);
+    }
+
+    function setByPath(obj, path, value) {
+        const keys = path.split(".");
+        let cur = obj;
+        for (let i = 0; i < keys.length - 1; i++) {
+            const k = keys[i];
+            if (cur[k] == null) cur[k] = /^\d+$/.test(keys[i + 1]) ? [] : {};
+            cur = cur[k];
+        }
+        cur[keys[keys.length - 1]] = value;
+    }
+
+    function moveArrayItem(arr, idx, dir) {
+        const target = idx + dir;
+        if (!Array.isArray(arr) || target < 0 || target >= arr.length) return false;
+        const [item] = arr.splice(idx, 1);
+        arr.splice(target, 0, item);
+        return true;
+    }
+
+    function clearPortfolioCache() {
+        try { sessionStorage.removeItem("vsk_portfolio_cache_v1"); } catch {}
     }
 
     function showLoginError(msg) {
@@ -92,51 +149,73 @@ Admin Auth login + Change Password (server-side verified).
         loginError.classList.add("hidden");
     }
 
-    function getByPath(obj, path) {
-        return path.split(".").reduce((acc, k) => (acc == null ? undefined : acc[k]), obj);
-    }
+    /*========================
+    AUTO-ASSIGN ICONS BEFORE SAVING
+    =========================*/
 
-    function setByPath(obj, path, value) {
-        const keys = path.split(".");
-        let cur = obj;
-        for (let i = 0; i < keys.length - 1; i++) {
-            const k = keys[i];
-            if (cur[k] == null) {
-                cur[k] = /^\d+$/.test(keys[i + 1]) ? [] : {};
-            }
-            cur = cur[k];
+    function syncAutoIcons(section) {
+        if (section === "certifications" && Array.isArray(state.certifications?.items)) {
+            state.certifications.items.forEach((item) => {
+                item.issuerIcon = autoIcon(`${item.issuer || ""} ${item.title || ""}`, "issuer", "");
+                if (!item.verifyLabel) item.verifyLabel = "Verify Credential";
+            });
         }
-        cur[keys[keys.length - 1]] = value;
-    }
-
-    function moveArrayItem(arr, idx, dir) {
-        const target = idx + dir;
-        if (!Array.isArray(arr) || target < 0 || target >= arr.length) return;
-        const [item] = arr.splice(idx, 1);
-        arr.splice(target, 0, item);
-    }
-
-    function clearPortfolioCache() {
-        try {
-            sessionStorage.removeItem("vsk_portfolio_cache_v1");
-        } catch {
-            // ignore
+        if (section === "skills" && Array.isArray(state.skills)) {
+            state.skills.forEach((cat, idx) => {
+                if (!cat.id) cat.id = slugify(cat.title || `cat-${idx}`);
+                cat.icon = autoIcon(cat.title || cat.id, "skillCategory", "");
+                cat.accent = typeof window.resolveSkillCategoryAccent === "function"
+                    ? window.resolveSkillCategoryAccent(cat.title || cat.id, idx)
+                    : "#3b82f6";
+                (cat.items || []).forEach((it) => {
+                    it.icon = autoIcon(`${it.name || ""} ${it.tag || ""}`, "skill", "");
+                    if (!it.short) it.short = it.name;
+                });
+            });
+        }
+        if (section === "projects" && Array.isArray(state.projects)) {
+            state.projects.forEach((p) => {
+                p.legacyPage = "";
+                if (!p.slug) p.slug = slugify(p.title);
+                p.icon = autoIcon(`${p.title || ""} ${p.badge || ""} ${(p.tech || []).join(" ")}`, "project", "");
+                if (!p.detailTech || !p.detailTech.length) p.detailTech = [...(p.tech || [])];
+                if (!p.homeSummary) p.homeSummary = p.summary || "";
+            });
+        }
+        if (section === "achievements" && Array.isArray(state.achievements?.items)) {
+            state.achievements.items.forEach((item) => {
+                item.icon = autoIcon(`${item.title || ""} ${item.categoryLabel || ""} ${item.prizeBadge || ""}`, "achievement", "");
+                item.badgeIcon = autoIcon(item.prizeBadge || item.title, "badge", "");
+                item.metaIcon = autoIcon(item.metaNote || item.title, "meta", "");
+                item.accent = typeof window.resolveAchievementAccent === "function"
+                    ? window.resolveAchievementAccent(item.category, item.title)
+                    : "#60a5fa";
+                if (!item.categoryLabel) {
+                    item.categoryLabel = item.category === "academic" ? "Academic" : item.category === "coding" ? "Coding" : "Hackathon";
+                }
+            });
+        }
+        if (section === "about") {
+            (state.about?.infoCards || []).forEach((c) => {
+                c.icon = autoIcon(c.title, "info", "");
+            });
+            (state.about?.pillars || []).forEach((p) => {
+                p.icon = autoIcon(p.title, "pillar", "");
+            });
         }
     }
 
     /*========================
-    FIELD HTML BUILDERS
+    FIELD & ACCORDION BUILDERS
     =========================*/
 
     function inputField(label, path, opts = {}) {
         const val = opts.value !== undefined ? opts.value : (getByPath(state, path) ?? "");
-        const type = opts.type || "text";
-        const placeholder = opts.placeholder || "";
         const hint = opts.hint ? `<small>${opts.hint}</small>` : "";
         return `
             <div class="a-field">
                 <label>${esc(label)}</label>
-                <input type="${esc(type)}" class="a-input" data-path="${esc(path)}" ${opts.mode ? `data-mode="${esc(opts.mode)}"` : ""} value="${esc(val)}" placeholder="${esc(placeholder)}">
+                <input type="${esc(opts.type || "text")}" class="a-input" data-path="${esc(path)}" ${opts.mode ? `data-mode="${esc(opts.mode)}"` : ""} value="${esc(val)}" placeholder="${esc(opts.placeholder || "")}">
                 ${hint}
             </div>`;
     }
@@ -146,12 +225,11 @@ Admin Auth login + Change Password (server-side verified).
         const val = opts.mode === "lines" || opts.mode === "csv"
             ? (Array.isArray(raw) ? raw.join(opts.mode === "lines" ? "\n" : ", ") : (raw ?? ""))
             : (raw ?? "");
-        const placeholder = opts.placeholder || "";
         const hint = opts.hint ? `<small>${opts.hint}</small>` : "";
         return `
             <div class="a-field">
                 <label>${esc(label)}</label>
-                <textarea class="a-textarea" data-path="${esc(path)}" ${opts.mode ? `data-mode="${esc(opts.mode)}"` : ""} placeholder="${esc(placeholder)}" ${opts.rows ? `rows="${opts.rows}"` : ""}>${esc(val)}</textarea>
+                <textarea class="a-textarea" data-path="${esc(path)}" ${opts.mode ? `data-mode="${esc(opts.mode)}"` : ""} placeholder="${esc(opts.placeholder || "")}" ${opts.rows ? `rows="${opts.rows}"` : ""}>${esc(val)}</textarea>
                 ${hint}
             </div>`;
     }
@@ -176,7 +254,7 @@ Admin Auth login + Change Password (server-side verified).
         const previewHtml = val
             ? `<div class="a-upload-preview">
                 ${isImage && !/\.pdf(\?|$)/i.test(val) ? `<img src="${esc(val)}" alt="Preview" onerror="this.style.display='none'">` : ""}
-                <a href="${esc(val)}" target="_blank" rel="noopener noreferrer">${isPdf ? "Open current PDF ↗" : "Open current file ↗"}</a>
+                <a href="${esc(val)}" target="_blank" rel="noopener noreferrer">${isPdf ? "Open current PDF ↗" : "Preview current file ↗"}</a>
                </div>`
             : "";
 
@@ -184,7 +262,7 @@ Admin Auth login + Change Password (server-side verified).
             <div class="a-field">
                 <label>${esc(label)}</label>
                 <div class="a-upload-row">
-                    <input type="text" class="a-input" data-path="${esc(path)}" value="${esc(val)}" placeholder="Paste URL or upload file →">
+                    <input type="text" class="a-input" data-path="${esc(path)}" value="${esc(val)}" placeholder="Paste URL or click Upload →">
                     <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-upload-target="${esc(path)}" data-upload-folder="${esc(folder)}" data-upload-accept="${esc(accept)}">
                         <i class="ri-upload-cloud-2-line"></i> Upload
                     </button>
@@ -194,8 +272,31 @@ Admin Auth login + Change Password (server-side verified).
             </div>`;
     }
 
+    function accordionCard({ key, listPath, index, icon, title, subtitle, bodyHtml }) {
+        const isOpen = expandedKeys.has(key);
+        return `
+            <div class="a-item-card ${isOpen ? "open" : ""}" data-acc-card="${esc(key)}">
+                <div class="a-item-head" data-acc-toggle="${esc(key)}">
+                    <div class="a-item-main">
+                        <span class="a-auto-icon" data-icon-slot="${esc(key)}" title="Auto-assigned icon"><i class="${esc(icon)}"></i></span>
+                        <div class="a-item-meta">
+                            <div class="a-item-title">${esc(title || "Untitled")}</div>
+                            ${subtitle ? `<div class="a-item-sub">${esc(subtitle)}</div>` : ""}
+                        </div>
+                    </div>
+                    <div class="a-item-actions" data-stop-toggle>
+                        <button type="button" class="a-btn a-btn-ghost a-btn-icon" title="Move up" data-move="${esc(listPath)}" data-index="${index}" data-dir="-1"><i class="ri-arrow-up-s-line"></i></button>
+                        <button type="button" class="a-btn a-btn-ghost a-btn-icon" title="Move down" data-move="${esc(listPath)}" data-index="${index}" data-dir="1"><i class="ri-arrow-down-s-line"></i></button>
+                        <button type="button" class="a-btn a-btn-danger a-btn-icon" title="Delete" data-remove="${esc(listPath)}" data-index="${index}"><i class="ri-delete-bin-line"></i></button>
+                        <button type="button" class="a-btn a-btn-ghost a-btn-icon" title="${isOpen ? "Collapse" : "Edit"}" data-acc-toggle="${esc(key)}"><i class="ri-arrow-down-s-line a-chevron"></i></button>
+                    </div>
+                </div>
+                ${isOpen ? `<div class="a-item-body">${bodyHtml}</div>` : ""}
+            </div>`;
+    }
+
     /*========================
-    SUPABASE DATA OPS
+    SUPABASE OPERATIONS
     =========================*/
 
     async function verifyAdmin(user) {
@@ -203,10 +304,9 @@ Admin Auth login + Change Password (server-side verified).
         const adminTable = window.SUPABASE_CONFIG?.adminTable || "admin_users";
         const { data, error } = await sb
             .from(adminTable)
-            .select("user_id, email")
+            .select("user_id")
             .eq("user_id", user.id)
             .maybeSingle();
-
         if (error) {
             console.error("Admin check error:", error);
             return false;
@@ -218,12 +318,12 @@ Admin Auth login + Change Password (server-side verified).
         const table = window.SUPABASE_CONFIG?.contentTable || "portfolio_content";
         const { data, error } = await sb.from(table).select("section, data");
         if (error) {
-            toast(`Failed to load from Supabase: ${error.message}`, true);
+            toast(`Failed to load: ${error.message}`, true);
             return;
         }
-
         state = deepClone(window.PORTFOLIO_DEFAULTS || {});
         syncedSections = new Set();
+        dirtySections = new Set();
 
         (data || []).forEach((row) => {
             if (!row || !row.section) return;
@@ -242,43 +342,44 @@ Admin Auth login + Change Password (server-side verified).
         if (!SECTIONS.includes(section)) return;
         const table = window.SUPABASE_CONFIG?.contentTable || "portfolio_content";
 
-        // Keep gmailUrl synced with email on site save
+        syncAutoIcons(section);
         if (section === "site" && state.site?.email) {
             state.site.gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(state.site.email.trim())}`;
         }
 
         saveBtn.disabled = true;
-        const prevHtml = saveBtn.innerHTML;
+        const prev = saveBtn.innerHTML;
         saveBtn.innerHTML = `<i class="ri-loader-4-line"></i> Saving…`;
 
         try {
-            const payload = { section, data: state[section] };
-            const { error } = await sb.from(table).upsert(payload, { onConflict: "section" });
+            const { error } = await sb.from(table).upsert({ section, data: state[section] }, { onConflict: "section" });
             if (error) throw error;
-
             syncedSections.add(section);
+            dirtySections.delete(section);
             clearPortfolioCache();
-            toast(`Published "${section}" live to Supabase!`);
+            updateUnsavedUI();
+            toast(`Published "${section}" live!`);
         } catch (err) {
-            console.error(err);
             toast(`Save failed: ${err.message || err}`, true);
         } finally {
             saveBtn.disabled = false;
-            saveBtn.innerHTML = prevHtml;
+            saveBtn.innerHTML = prev;
         }
     }
 
     async function pushAllSections(dataObj) {
+        SECTIONS.forEach((s) => syncAutoIcons(s));
         const table = window.SUPABASE_CONFIG?.contentTable || "portfolio_content";
         const rows = SECTIONS.map((sec) => ({ section: sec, data: dataObj[sec] }));
         const { error } = await sb.from(table).upsert(rows, { onConflict: "section" });
         if (error) throw error;
         SECTIONS.forEach((s) => syncedSections.add(s));
+        dirtySections.clear();
         clearPortfolioCache();
+        updateUnsavedUI();
     }
 
     async function uploadFileToSupabase(file, folder) {
-        if (!file) return null;
         const bucket = window.SUPABASE_CONFIG?.storageBucket || "portfolio-assets";
         const ext = (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
         const base = slugify(file.name.replace(/\.[^/.]+$/, "")).slice(0, 48);
@@ -290,13 +391,12 @@ Admin Auth login + Change Password (server-side verified).
             contentType: file.type || undefined
         });
         if (error) throw error;
-
         const { data } = sb.storage.from(bucket).getPublicUrl(path);
         return data?.publicUrl || "";
     }
 
     /*========================
-    TAB RENDERERS
+    TAB RENDERERS (Clean & Uncluttered)
     =========================*/
 
     function renderOverview() {
@@ -305,47 +405,28 @@ Admin Auth login + Change Password (server-side verified).
 
         return `
             <div class="a-stats-row">
-                <div class="a-stat-card"><strong>${syncedSections.size}/${SECTIONS.length}</strong><span>Sections in Supabase</span></div>
+                <div class="a-stat-card"><strong>${syncedSections.size}/${SECTIONS.length}</strong><span>Sections Live</span></div>
                 <div class="a-stat-card"><strong>${(state.projects || []).length}</strong><span>Projects</span></div>
                 <div class="a-stat-card"><strong>${(state.certifications?.items || []).length}</strong><span>Certifications</span></div>
-                <div class="a-stat-card"><strong>${skillCount}</strong><span>Total Skills</span></div>
+                <div class="a-stat-card"><strong>${skillCount}</strong><span>Skills</span></div>
             </div>
 
             ${missingCount > 0 ? `
                 <div class="admin-alert warn">
-                    <strong>First-time setup:</strong> ${missingCount} section(s) are not yet saved in Supabase (showing local defaults). Click <strong>Sync All Data to Supabase</strong> below to store your entire portfolio in Supabase right now.
+                    ${missingCount} section(s) aren't in Supabase yet. Click <strong>Sync Current Data to Supabase</strong> below to publish everything.
                 </div>` : `
                 <div class="admin-alert success">
-                    <strong>All ${SECTIONS.length} sections are synced with Supabase!</strong> Every edit you publish appears live for all visitors immediately.
+                    All ${SECTIONS.length} sections are live in Supabase. Icons for companies, skills, projects, and achievements are assigned automatically.
                 </div>`}
 
             <div class="a-panel">
-                <div class="a-panel-head">
-                    <h2>Database &amp; Backup Actions</h2>
+                <div class="a-panel-head"><h2>Database &amp; Backups</h2></div>
+                <div style="display:flex;flex-wrap:wrap;gap:10px;">
+                    <button type="button" class="a-btn a-btn-primary" id="btn-sync-all"><i class="ri-upload-cloud-line"></i> Sync Current Data to Supabase</button>
+                    <button type="button" class="a-btn a-btn-secondary" id="btn-export-json"><i class="ri-download-2-line"></i> Export Backup JSON</button>
+                    <button type="button" class="a-btn a-btn-secondary" id="btn-import-json"><i class="ri-file-upload-line"></i> Import JSON Backup</button>
+                    <button type="button" class="a-btn a-btn-danger" id="btn-reset-defaults"><i class="ri-refresh-line"></i> Reset Draft</button>
                 </div>
-                <div style="display:flex;flex-wrap:wrap;gap:12px;">
-                    <button type="button" class="a-btn a-btn-primary" id="btn-sync-all">
-                        <i class="ri-upload-cloud-line"></i> Sync Current Data to Supabase
-                    </button>
-                    <button type="button" class="a-btn a-btn-secondary" id="btn-export-json">
-                        <i class="ri-download-2-line"></i> Export Backup JSON
-                    </button>
-                    <button type="button" class="a-btn a-btn-secondary" id="btn-import-json">
-                        <i class="ri-file-upload-line"></i> Import JSON Backup
-                    </button>
-                    <button type="button" class="a-btn a-btn-danger" id="btn-reset-defaults">
-                        <i class="ri-refresh-line"></i> Reset Draft to Defaults
-                    </button>
-                </div>
-            </div>
-
-            <div class="a-panel">
-                <div class="a-panel-head">
-                    <h2>How Image &amp; PDF Uploads Work</h2>
-                </div>
-                <p style="color:var(--text);font-size:14.5px;line-height:1.7;">
-                    Every image and PDF field in <strong>Site &amp; Resume</strong>, <strong>About</strong>, <strong>Experience</strong>, <strong>Projects</strong>, <strong>Achievements</strong>, and <strong>Certifications</strong> has an <strong>Upload</strong> button. Uploaded files are stored in your Supabase Storage bucket (<code>${esc(window.SUPABASE_CONFIG?.storageBucket || "portfolio-assets")}</code>) with admin-only write rules and public read access — max 10 MB per file.
-                </p>
             </div>`;
     }
 
@@ -355,22 +436,18 @@ Admin Auth login + Change Password (server-side verified).
                 <div class="a-panel-head"><h2>Brand &amp; Resume</h2></div>
                 <div class="a-grid-3">
                     ${inputField("Full Name", "site.name")}
-                    ${inputField("Logo First Part (blue)", "site.brandPrefix")}
-                    ${inputField("Logo Second Part (white)", "site.brandSuffix")}
+                    ${inputField("Logo First Part", "site.brandPrefix")}
+                    ${inputField("Logo Second Part", "site.brandSuffix")}
                 </div>
                 <div class="a-grid-2">
                     ${inputField("Role / Title", "site.role")}
                     ${inputField("Location", "site.location")}
                 </div>
-                ${uploadField("Resume PDF (Updates every Resume button site-wide)", "site.resumeUrl", {
-                    accept: "application/pdf",
-                    folder: "resume",
-                    hint: "Upload a PDF to replace your live resume everywhere on the portfolio."
-                })}
+                ${uploadField("Resume PDF (Updates all Resume buttons)", "site.resumeUrl", { accept: "application/pdf", folder: "resume" })}
             </div>
 
             <div class="a-panel">
-                <div class="a-panel-head"><h2>Global Links &amp; Footer</h2></div>
+                <div class="a-panel-head"><h2>Social Links &amp; Footer</h2></div>
                 <div class="a-grid-2">
                     ${inputField("GitHub URL", "site.githubUrl", { type: "url" })}
                     ${inputField("LinkedIn URL", "site.linkedinUrl", { type: "url" })}
@@ -385,57 +462,45 @@ Admin Auth login + Change Password (server-side verified).
         const stats = state.home?.stats || [];
         return `
             <div class="a-panel">
-                <div class="a-panel-head"><h2>Hero Section</h2></div>
+                <div class="a-panel-head"><h2>Hero</h2></div>
                 <div class="a-grid-3">
                     ${inputField("Top Tag", "home.tag")}
                     ${inputField("Greeting", "home.greeting")}
                     ${inputField("Highlighted Name", "home.highlightName")}
                 </div>
-                ${textareaField("Typing Titles (one per line)", "home.typingWords", { mode: "lines", rows: 4 })}
-                ${textareaField("Hero Bio", "home.bio", { rows: 3 })}
+                ${textareaField("Typing Titles (one per line)", "home.typingWords", { mode: "lines", rows: 3 })}
+                ${textareaField("Intro Bio", "home.bio", { rows: 3 })}
             </div>
 
             <div class="a-panel">
                 <div class="a-panel-head"><h2>Featured Projects &amp; Tech Stack</h2></div>
-                <div class="a-grid-2">
-                    ${inputField("Featured Section Tag", "home.featuredTag")}
-                    ${inputField("Featured Section Heading", "home.featuredHeading")}
-                </div>
                 ${textareaField("Featured Project Slugs (comma-separated)", "home.featuredSlugs", {
                     mode: "csv",
-                    rows: 2,
-                    hint: `Available slugs: ${(state.projects || []).map((p) => p.slug).join(", ")}`
+                    rows: 1,
+                    hint: `Available: ${(state.projects || []).map((p) => p.slug).join(", ")}`
                 })}
-                <div class="a-grid-2">
-                    ${inputField("Tech Stack Tag", "home.techStackTag")}
-                    ${inputField("Tech Stack Heading", "home.techStackHeading")}
-                </div>
-                ${textareaField("Tech Stack Badges (comma-separated)", "home.techStack", { mode: "csv", rows: 2 })}
+                ${textareaField("Tech Stack Preview (comma-separated)", "home.techStack", { mode: "csv", rows: 2 })}
             </div>
 
             <div class="a-panel">
                 <div class="a-panel-head">
                     <h2>Highlight Stats</h2>
-                    <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-add="home.stats" data-template="stat"><i class="ri-add-line"></i> Add Stat</button>
+                    <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-add="home.stats" data-template="stat"><i class="ri-add-line"></i> Add</button>
                 </div>
-                ${inputField("Stats Card Heading", "home.statsHeading")}
+                ${inputField("Stats Heading", "home.statsHeading")}
                 ${stats.map((s, i) => `
-                    <div class="a-item-card">
-                        <div class="a-grid-3" style="align-items:end;">
-                            ${inputField("Value", `home.stats.${i}.value`)}
-                            ${inputField("Label", `home.stats.${i}.label`)}
-                            <div class="a-field" style="justify-content:flex-end;">
-                                <button type="button" class="a-btn a-btn-danger a-btn-sm" data-remove="home.stats" data-index="${i}"><i class="ri-delete-bin-line"></i> Remove</button>
-                            </div>
-                        </div>
+                    <div class="a-stat-edit-row">
+                        <input class="a-input" placeholder="Value (e.g. 9.51)" data-path="home.stats.${i}.value" value="${esc(s.value)}">
+                        <input class="a-input" placeholder="Label (e.g. CGPA)" data-path="home.stats.${i}.label" value="${esc(s.label)}">
+                        <button type="button" class="a-btn a-btn-danger a-btn-icon" data-remove="home.stats" data-index="${i}"><i class="ri-delete-bin-line"></i></button>
                     </div>`).join("")}
             </div>
 
             <div class="a-panel">
                 <div class="a-panel-head"><h2>Bottom Call to Action</h2></div>
                 <div class="a-grid-2">
-                    ${inputField("CTA Heading", "home.ctaHeading")}
-                    ${inputField("CTA Subtitle", "home.ctaSubtitle")}
+                    ${inputField("Heading", "home.ctaHeading")}
+                    ${inputField("Subtitle", "home.ctaSubtitle")}
                 </div>
             </div>`;
     }
@@ -447,79 +512,79 @@ Admin Auth login + Change Password (server-side verified).
 
         return `
             <div class="a-panel">
-                <div class="a-panel-head"><h2>Profile Card &amp; Intro</h2></div>
-                ${uploadField("Profile Avatar Image", "about.avatarUrl", { accept: "image/*", folder: "profile" })}
+                <div class="a-panel-head"><h2>Profile &amp; Bio</h2></div>
+                ${uploadField("Avatar Image", "about.avatarUrl", { accept: "image/*", folder: "profile" })}
                 <div class="a-grid-3">
-                    ${inputField("Profile Name", "about.profileName")}
-                    ${inputField("Role Line", "about.role")}
+                    ${inputField("Name", "about.profileName")}
+                    ${inputField("Role", "about.role")}
                     ${inputField("Location", "about.location")}
                 </div>
-                <div class="a-grid-3">
-                    ${inputField("Tag", "about.tag")}
+                <div class="a-grid-2">
                     ${inputField("Heading Start", "about.heading")}
                     ${inputField("Heading Highlight", "about.headingHighlight")}
                 </div>
-                ${textareaField("Bio Paragraphs (separate paragraphs with a blank line)", "about.paragraphs", {
+                ${textareaField("Bio Paragraphs (blank line between paragraphs)", "about.paragraphs", {
                     value: (state.about?.paragraphs || []).join("\n\n"),
                     mode: "paragraphs",
-                    rows: 6,
+                    rows: 5,
                     hint: "Use **text** for bold emphasis."
                 })}
             </div>
 
             <div class="a-panel">
                 <div class="a-panel-head">
-                    <h2>Quick Stats (Profile Card)</h2>
-                    <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-add="about.quickStats" data-template="stat"><i class="ri-add-line"></i> Add Stat</button>
+                    <h2>Quick Stats</h2>
+                    <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-add="about.quickStats" data-template="stat"><i class="ri-add-line"></i> Add</button>
                 </div>
-                ${quickStats.map((_, i) => `
-                    <div class="a-grid-3" style="align-items:end;">
-                        ${inputField("Value", `about.quickStats.${i}.value`)}
-                        ${inputField("Label", `about.quickStats.${i}.label`)}
-                        <div class="a-field"><button type="button" class="a-btn a-btn-danger a-btn-sm" data-remove="about.quickStats" data-index="${i}"><i class="ri-delete-bin-line"></i> Remove</button></div>
+                ${quickStats.map((s, i) => `
+                    <div class="a-stat-edit-row">
+                        <input class="a-input" placeholder="Value" data-path="about.quickStats.${i}.value" value="${esc(s.value)}">
+                        <input class="a-input" placeholder="Label" data-path="about.quickStats.${i}.label" value="${esc(s.label)}">
+                        <button type="button" class="a-btn a-btn-danger a-btn-icon" data-remove="about.quickStats" data-index="${i}"><i class="ri-delete-bin-line"></i></button>
                     </div>`).join("")}
             </div>
 
             <div class="a-panel">
                 <div class="a-panel-head">
                     <h2>Info Cards</h2>
-                    <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-add="about.infoCards" data-template="infoCard"><i class="ri-add-line"></i> Add Info Card</button>
+                    <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-add="about.infoCards" data-template="infoCard"><i class="ri-add-line"></i> Add Card</button>
                 </div>
-                ${infoCards.map((c, i) => `
-                    <div class="a-item-card">
-                        <div class="a-item-head">
-                            <span class="a-item-title">${esc(c.title || "Info Card")}</span>
-                            <div class="a-item-actions">
-                                <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-move="about.infoCards" data-index="${i}" data-dir="-1">↑</button>
-                                <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-move="about.infoCards" data-index="${i}" data-dir="1">↓</button>
-                                <button type="button" class="a-btn a-btn-danger a-btn-sm" data-remove="about.infoCards" data-index="${i}"><i class="ri-delete-bin-line"></i></button>
-                            </div>
-                        </div>
-                        <div class="a-grid-2">
+                <span class="a-tip"><i class="ri-sparkling-line"></i> Icons are picked automatically from each card title.</span>
+                <div class="a-list">
+                    ${infoCards.map((c, i) => accordionCard({
+                        key: `info:${i}`,
+                        listPath: "about.infoCards",
+                        index: i,
+                        icon: autoIcon(c.title, "info", c.icon),
+                        title: c.title || "Info Card",
+                        subtitle: (c.text || "").slice(0, 70),
+                        bodyHtml: `
                             ${inputField("Title", `about.infoCards.${i}.title`)}
-                            ${inputField("RemixIcon Class", `about.infoCards.${i}.icon`, { placeholder: "ri-graduation-cap-line" })}
-                        </div>
-                        ${textareaField("Description (supports **bold**)", `about.infoCards.${i}.text`, { rows: 2 })}
-                    </div>`).join("")}
+                            ${textareaField("Description (supports **bold**)", `about.infoCards.${i}.text`, { rows: 2 })}
+                        `
+                    })).join("")}
+                </div>
             </div>
 
             <div class="a-panel">
                 <div class="a-panel-head">
-                    <h2>Core Pillars</h2>
+                    <h2>Focus Pillars</h2>
                     <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-add="about.pillars" data-template="pillar"><i class="ri-add-line"></i> Add Pillar</button>
                 </div>
-                ${pillars.map((p, i) => `
-                    <div class="a-item-card">
-                        <div class="a-item-head">
-                            <span class="a-item-title">${esc(p.title || "Pillar")}</span>
-                            <button type="button" class="a-btn a-btn-danger a-btn-sm" data-remove="about.pillars" data-index="${i}"><i class="ri-delete-bin-line"></i></button>
-                        </div>
-                        <div class="a-grid-2">
+                <div class="a-list">
+                    ${pillars.map((p, i) => accordionCard({
+                        key: `pillar:${i}`,
+                        listPath: "about.pillars",
+                        index: i,
+                        icon: autoIcon(p.title, "pillar", p.icon),
+                        title: p.title || "Pillar",
+                        subtitle: (p.text || "").slice(0, 70),
+                        bodyHtml: `
                             ${inputField("Title", `about.pillars.${i}.title`)}
-                            ${inputField("RemixIcon Class", `about.pillars.${i}.icon`, { placeholder: "ri-layout-masonry-line" })}
-                        </div>
-                        ${textareaField("Description", `about.pillars.${i}.text`, { rows: 2 })}
-                    </div>`).join("")}
+                            ${textareaField("Description", `about.pillars.${i}.text`, { rows: 2 })}
+                        `
+                    })).join("")}
+                </div>
             </div>`;
     }
 
@@ -527,44 +592,33 @@ Admin Auth login + Change Password (server-side verified).
         const items = state.experience?.items || [];
         return `
             <div class="a-panel">
-                <div class="a-panel-head"><h2>Section Header</h2></div>
-                <div class="a-grid-2">
-                    ${inputField("Tag", "experience.tag")}
-                    ${inputField("Heading", "experience.heading")}
-                </div>
-            </div>
-
-            <div class="a-panel">
                 <div class="a-panel-head">
                     <h2>Experience &amp; Internships (${items.length})</h2>
                     <button type="button" class="a-btn a-btn-primary a-btn-sm" data-add="experience.items" data-template="experience"><i class="ri-add-line"></i> Add Experience</button>
                 </div>
-                ${items.map((item, i) => `
-                    <div class="a-item-card">
-                        <div class="a-item-head">
-                            <span class="a-item-title"><i class="ri-briefcase-line"></i> ${esc(item.title || "New Experience")}</span>
-                            <div class="a-item-actions">
-                                <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-move="experience.items" data-index="${i}" data-dir="-1">↑</button>
-                                <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-move="experience.items" data-index="${i}" data-dir="1">↓</button>
-                                <button type="button" class="a-btn a-btn-danger a-btn-sm" data-remove="experience.items" data-index="${i}"><i class="ri-delete-bin-line"></i> Delete</button>
+                <div class="a-list">
+                    ${items.map((item, i) => accordionCard({
+                        key: `exp:${i}`,
+                        listPath: "experience.items",
+                        index: i,
+                        icon: "ri-briefcase-line",
+                        title: item.title || "New Role",
+                        subtitle: [item.company, item.date].filter(Boolean).join(" · "),
+                        bodyHtml: `
+                            <div class="a-grid-3">
+                                ${inputField("Role / Title", `experience.items.${i}.title`)}
+                                ${inputField("Company", `experience.items.${i}.company`)}
+                                ${inputField("Date Range", `experience.items.${i}.date`)}
                             </div>
-                        </div>
-                        <div class="a-grid-3">
-                            ${inputField("Date Range", `experience.items.${i}.date`)}
-                            ${inputField("Role / Title", `experience.items.${i}.title`)}
-                            ${inputField("Company / Organization", `experience.items.${i}.company`)}
-                        </div>
-                        ${textareaField("Description", `experience.items.${i}.description`, { rows: 2 })}
-                        ${textareaField("Bullet Points (one per line, supports **bold**)", `experience.items.${i}.bullets`, { mode: "lines", rows: 4 })}
-                        <div class="a-grid-2">
-                            ${inputField("Certificate Box Label", `experience.items.${i}.certLabel`)}
-                            ${inputField("Certificate Preview Title", `experience.items.${i}.certTitle`)}
-                        </div>
-                        <div class="a-grid-2">
-                            ${uploadField("Certificate Image", `experience.items.${i}.certImg`, { accept: "image/*", folder: "experience" })}
-                            ${uploadField("Certificate PDF", `experience.items.${i}.certPdf`, { accept: "application/pdf", folder: "experience" })}
-                        </div>
-                    </div>`).join("")}
+                            ${textareaField("Description", `experience.items.${i}.description`, { rows: 2 })}
+                            ${textareaField("Key Points (one per line, supports **bold**)", `experience.items.${i}.bullets`, { mode: "lines", rows: 4 })}
+                            <div class="a-grid-2">
+                                ${uploadField("Certificate Image (optional)", `experience.items.${i}.certImg`, { accept: "image/*", folder: "experience" })}
+                                ${uploadField("Certificate PDF (optional)", `experience.items.${i}.certPdf`, { accept: "application/pdf", folder: "experience" })}
+                            </div>
+                        `
+                    })).join("")}
+                </div>
             </div>`;
     }
 
@@ -576,42 +630,34 @@ Admin Auth login + Change Password (server-side verified).
                     <h2>Skill Categories (${categories.length})</h2>
                     <button type="button" class="a-btn a-btn-primary a-btn-sm" data-add="skills" data-template="skillCategory"><i class="ri-add-line"></i> Add Category</button>
                 </div>
-                <p style="color:var(--muted);font-size:13.5px;margin-bottom:16px;">Every skill added here automatically updates the Skills page filter AND the Home page 5-second rotating orbit.</p>
-
-                ${categories.map((cat, ci) => `
-                    <div class="a-item-card">
-                        <div class="a-item-head">
-                            <span class="a-item-title"><i class="${esc(cat.icon || "ri-code-line")}"></i> ${esc(cat.title || "Category")} (${(cat.items || []).length})</span>
-                            <div class="a-item-actions">
-                                <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-move="skills" data-index="${ci}" data-dir="-1">↑</button>
-                                <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-move="skills" data-index="${ci}" data-dir="1">↓</button>
-                                <button type="button" class="a-btn a-btn-danger a-btn-sm" data-remove="skills" data-index="${ci}"><i class="ri-delete-bin-line"></i> Delete</button>
+                <span class="a-tip"><i class="ri-sparkling-line"></i> Skill &amp; category symbols are picked automatically from their names and also feed the Home page 5s orbit.</span>
+                <div class="a-list">
+                    ${categories.map((cat, ci) => accordionCard({
+                        key: `skillcat:${ci}`,
+                        listPath: "skills",
+                        index: ci,
+                        icon: autoIcon(cat.title || cat.id, "skillCategory", cat.icon),
+                        title: cat.title || "New Category",
+                        subtitle: `${(cat.items || []).length} skill(s) · ${(cat.items || []).slice(0, 5).map((x) => x.name).join(", ")}`,
+                        bodyHtml: `
+                            <div class="a-grid-2">
+                                ${inputField("Category Name", `skills.${ci}.title`)}
+                                ${inputField("Short Summary", `skills.${ci}.summary`)}
                             </div>
-                        </div>
-                        <div class="a-grid-3">
-                            ${inputField("Category ID", `skills.${ci}.id`)}
-                            ${inputField("Category Title", `skills.${ci}.title`)}
-                            ${inputField("Accent Color", `skills.${ci}.accent`, { type: "color" })}
-                        </div>
-                        <div class="a-grid-2">
-                            ${inputField("RemixIcon Class", `skills.${ci}.icon`)}
-                            ${inputField("Summary", `skills.${ci}.summary`)}
-                        </div>
-                        <div style="margin-top:12px;">
-                            <div class="a-panel-head" style="margin-bottom:10px;">
-                                <label style="font-size:13px;font-weight:600;color:#cbd5e1;">Skills in this category</label>
+                            <div class="a-panel-head" style="margin:8px 0 10px;">
+                                <label style="font-size:12px;font-weight:600;color:#94a3b8;text-transform:uppercase;">Skills</label>
                                 <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-add="skills.${ci}.items" data-template="skillItem"><i class="ri-add-line"></i> Add Skill</button>
                             </div>
                             ${(cat.items || []).map((it, si) => `
                                 <div class="a-subitem">
-                                    <input class="a-input" placeholder="Full name" data-path="skills.${ci}.items.${si}.name" value="${esc(it.name)}">
-                                    <input class="a-input" placeholder="Orbit label" data-path="skills.${ci}.items.${si}.short" value="${esc(it.short)}">
-                                    <input class="a-input" placeholder="ri-code-line" data-path="skills.${ci}.items.${si}.icon" value="${esc(it.icon)}">
-                                    <input class="a-input" placeholder="Tag" data-path="skills.${ci}.items.${si}.tag" value="${esc(it.tag)}">
-                                    <button type="button" class="a-btn a-btn-danger a-btn-sm" data-remove="skills.${ci}.items" data-index="${si}">×</button>
+                                    <span class="a-auto-icon sm" data-skill-icon="${ci}-${si}" title="Auto icon"><i class="${esc(autoIcon(`${it.name || ""} ${it.tag || ""}`, "skill", it.icon))}"></i></span>
+                                    <input class="a-input" placeholder="Skill name (e.g. React, Docker)" data-path="skills.${ci}.items.${si}.name" data-live-skill="${ci}-${si}" value="${esc(it.name)}">
+                                    <input class="a-input a-tag-input" placeholder="Short tag (optional)" data-path="skills.${ci}.items.${si}.tag" value="${esc(it.tag)}">
+                                    <button type="button" class="a-btn a-btn-danger a-btn-icon" title="Remove skill" data-remove="skills.${ci}.items" data-index="${si}"><i class="ri-close-line"></i></button>
                                 </div>`).join("")}
-                        </div>
-                    </div>`).join("")}
+                        `
+                    })).join("")}
+                </div>
             </div>`;
     }
 
@@ -620,57 +666,47 @@ Admin Auth login + Change Password (server-side verified).
         return `
             <div class="a-panel">
                 <div class="a-panel-head">
-                    <h2>Projects &amp; Case Studies (${projects.length})</h2>
+                    <h2>Projects (${projects.length})</h2>
                     <button type="button" class="a-btn a-btn-primary a-btn-sm" data-add="projects" data-template="project"><i class="ri-add-line"></i> Add Project</button>
                 </div>
-                <p style="color:var(--muted);font-size:13.5px;margin-bottom:16px;">New projects automatically get a working Case Study page at <code>project.html?slug=your-slug</code>.</p>
-
-                ${projects.map((p, i) => `
-                    <div class="a-item-card">
-                        <div class="a-item-head">
-                            <span class="a-item-title"><i class="${esc(p.icon || "ri-folder-3-line")}"></i> ${esc(p.title || "New Project")}</span>
-                            <div class="a-item-actions">
-                                <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-move="projects" data-index="${i}" data-dir="-1">↑</button>
-                                <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-move="projects" data-index="${i}" data-dir="1">↓</button>
-                                <button type="button" class="a-btn a-btn-danger a-btn-sm" data-remove="projects" data-index="${i}"><i class="ri-delete-bin-line"></i> Delete</button>
+                <span class="a-tip"><i class="ri-sparkling-line"></i> Every project automatically uses the unified <code>project.html?slug=…</code> case study page &amp; auto-assigned icon.</span>
+                <div class="a-list">
+                    ${projects.map((p, i) => accordionCard({
+                        key: `proj:${i}`,
+                        listPath: "projects",
+                        index: i,
+                        icon: autoIcon(`${p.title || ""} ${p.badge || ""} ${(p.tech || []).join(" ")}`, "project", p.icon),
+                        title: p.title || "New Project",
+                        subtitle: [p.badge, (p.tech || []).slice(0, 4).join(", ")].filter(Boolean).join(" · "),
+                        bodyHtml: `
+                            <div class="a-grid-2">
+                                ${inputField("Project Title", `projects.${i}.title`)}
+                                ${inputField("Badge (e.g. Full Stack / ML)", `projects.${i}.badge`)}
                             </div>
-                        </div>
-                        <div class="a-grid-3">
-                            ${inputField("Project Title", `projects.${i}.title`)}
-                            ${inputField("Slug (URL id)", `projects.${i}.slug`, { placeholder: "my-new-project" })}
-                            ${inputField("Card Badge", `projects.${i}.badge`, { placeholder: "Full Stack Web App" })}
-                        </div>
-                        <div class="a-grid-3">
-                            ${inputField("Card Icon Class", `projects.${i}.icon`, { placeholder: "ri-code-s-slash-line" })}
-                            ${inputField("Case Study Top Tag", `projects.${i}.caseStudyTag`)}
-                            ${inputField("Live Button Label", `projects.${i}.liveLabel`, { placeholder: "View Live App" })}
-                        </div>
-                        <div class="a-grid-2">
-                            ${inputField("GitHub URL", `projects.${i}.githubUrl`, { type: "url" })}
-                            ${inputField("Live Demo URL", `projects.${i}.liveUrl`, { type: "url" })}
-                        </div>
-                        ${uploadField("Optional Cover Image", `projects.${i}.imageUrl`, { accept: "image/*", folder: "projects" })}
-                        <div class="a-grid-2">
-                            ${textareaField("Short Summary (Projects page)", `projects.${i}.summary`, { rows: 2 })}
-                            ${textareaField("Home Card Summary", `projects.${i}.homeSummary`, { rows: 2 })}
-                        </div>
-                        <div class="a-grid-2">
-                            ${textareaField("Card Tech Tags (comma-separated)", `projects.${i}.tech`, { mode: "csv", rows: 2 })}
-                            ${textareaField("Case Study Tech Tags (comma-separated)", `projects.${i}.detailTech`, { mode: "csv", rows: 2 })}
-                        </div>
-                        <div class="a-grid-2">
-                            ${textareaField("Problem", `projects.${i}.problem`, { rows: 3 })}
-                            ${textareaField("Solution (supports **bold**)", `projects.${i}.solution`, { rows: 3 })}
-                        </div>
-                        <div class="a-grid-2">
-                            ${inputField("Features Box Heading", `projects.${i}.featuresHeading`, { placeholder: "Key Features" })}
-                            ${textareaField("Features / Models (one per line)", `projects.${i}.features`, { mode: "lines", rows: 3 })}
-                        </div>
-                        <div class="a-grid-2">
-                            ${textareaField("Implementation", `projects.${i}.implementation`, { rows: 3 })}
-                            ${textareaField("Results (supports **bold**)", `projects.${i}.results`, { rows: 3 })}
-                        </div>
-                    </div>`).join("")}
+                            <div class="a-grid-2">
+                                ${inputField("GitHub URL", `projects.${i}.githubUrl`, { type: "url", placeholder: "https://github.com/..." })}
+                                ${inputField("Live Demo URL (optional)", `projects.${i}.liveUrl`, { type: "url", placeholder: "https://..." })}
+                            </div>
+                            ${uploadField("Cover Image (optional)", `projects.${i}.imageUrl`, { accept: "image/*", folder: "projects" })}
+                            ${textareaField("Short Summary", `projects.${i}.summary`, { rows: 2 })}
+                            ${textareaField("Tech Stack (comma-separated)", `projects.${i}.tech`, { mode: "csv", rows: 1, placeholder: "React, Node.js, MongoDB" })}
+
+                            <details class="a-details">
+                                <summary><i class="ri-article-line"></i> Case Study Details (Problem, Solution, Features, Results)</summary>
+                                <div class="a-grid-2">
+                                    ${textareaField("Problem", `projects.${i}.problem`, { rows: 3 })}
+                                    ${textareaField("Solution (supports **bold**)", `projects.${i}.solution`, { rows: 3 })}
+                                </div>
+                                ${textareaField("Key Features / Models (one per line)", `projects.${i}.features`, { mode: "lines", rows: 3 })}
+                                <div class="a-grid-2">
+                                    ${textareaField("Implementation", `projects.${i}.implementation`, { rows: 3 })}
+                                    ${textareaField("Results (supports **bold**)", `projects.${i}.results`, { rows: 3 })}
+                                </div>
+                                ${inputField("Custom URL Slug (optional)", `projects.${i}.slug`, { placeholder: "auto-generated-from-title" })}
+                            </details>
+                        `
+                    })).join("")}
+                </div>
             </div>`;
     }
 
@@ -678,36 +714,29 @@ Admin Auth login + Change Password (server-side verified).
         const items = state.education?.items || [];
         return `
             <div class="a-panel">
-                <div class="a-panel-head"><h2>Section Header</h2></div>
-                <div class="a-grid-2">
-                    ${inputField("Tag", "education.tag")}
-                    ${inputField("Heading", "education.heading")}
-                </div>
-            </div>
-
-            <div class="a-panel">
                 <div class="a-panel-head">
-                    <h2>Education Entries (${items.length})</h2>
+                    <h2>Education (${items.length})</h2>
                     <button type="button" class="a-btn a-btn-primary a-btn-sm" data-add="education.items" data-template="education"><i class="ri-add-line"></i> Add Education</button>
                 </div>
-                ${items.map((item, i) => `
-                    <div class="a-item-card">
-                        <div class="a-item-head">
-                            <span class="a-item-title"><i class="ri-graduation-cap-line"></i> ${esc(item.degree || "Education Entry")}</span>
-                            <div class="a-item-actions">
-                                <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-move="education.items" data-index="${i}" data-dir="-1">↑</button>
-                                <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-move="education.items" data-index="${i}" data-dir="1">↓</button>
-                                <button type="button" class="a-btn a-btn-danger a-btn-sm" data-remove="education.items" data-index="${i}"><i class="ri-delete-bin-line"></i> Delete</button>
+                <div class="a-list">
+                    ${items.map((item, i) => accordionCard({
+                        key: `edu:${i}`,
+                        listPath: "education.items",
+                        index: i,
+                        icon: "ri-graduation-cap-line",
+                        title: item.degree || "Degree",
+                        subtitle: [item.institution, item.date].filter(Boolean).join(" · "),
+                        bodyHtml: `
+                            <div class="a-grid-3">
+                                ${inputField("Degree / Program", `education.items.${i}.degree`)}
+                                ${inputField("Institution", `education.items.${i}.institution`)}
+                                ${inputField("Date Range", `education.items.${i}.date`)}
                             </div>
-                        </div>
-                        <div class="a-grid-3">
-                            ${inputField("Date Range", `education.items.${i}.date`)}
-                            ${inputField("Degree / Program", `education.items.${i}.degree`)}
-                            ${inputField("Institution", `education.items.${i}.institution`)}
-                        </div>
-                        ${textareaField("Description", `education.items.${i}.description`, { rows: 2 })}
-                        ${textareaField("Highlights / Bullets (one per line)", `education.items.${i}.bullets`, { mode: "lines", rows: 3 })}
-                    </div>`).join("")}
+                            ${textareaField("Description", `education.items.${i}.description`, { rows: 2 })}
+                            ${textareaField("Highlights (one per line)", `education.items.${i}.bullets`, { mode: "lines", rows: 3 })}
+                        `
+                    })).join("")}
+                </div>
             </div>`;
     }
 
@@ -717,21 +746,15 @@ Admin Auth login + Change Password (server-side verified).
 
         return `
             <div class="a-panel">
-                <div class="a-panel-head"><h2>Header &amp; Highlight Boxes</h2></div>
-                <div class="a-grid-2">
-                    ${inputField("Tag", "achievements.tag")}
-                    ${inputField("Heading", "achievements.heading")}
+                <div class="a-panel-head">
+                    <h2>Top Highlight Boxes</h2>
+                    <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-add="achievements.highlights" data-template="stat"><i class="ri-add-line"></i> Add</button>
                 </div>
-                ${inputField("Subtitle", "achievements.subtitle")}
-                <div class="a-panel-head" style="margin-top:10px;">
-                    <label style="font-size:13px;font-weight:600;color:#cbd5e1;">Top Highlight Boxes</label>
-                    <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-add="achievements.highlights" data-template="stat"><i class="ri-add-line"></i> Add Box</button>
-                </div>
-                ${highlights.map((_, i) => `
-                    <div class="a-grid-3" style="align-items:end;">
-                        ${inputField("Value", `achievements.highlights.${i}.value`)}
-                        ${inputField("Label", `achievements.highlights.${i}.label`)}
-                        <div class="a-field"><button type="button" class="a-btn a-btn-danger a-btn-sm" data-remove="achievements.highlights" data-index="${i}"><i class="ri-delete-bin-line"></i> Remove</button></div>
+                ${highlights.map((h, i) => `
+                    <div class="a-stat-edit-row">
+                        <input class="a-input" placeholder="Value (e.g. 1st Prize)" data-path="achievements.highlights.${i}.value" value="${esc(h.value)}">
+                        <input class="a-input" placeholder="Label (e.g. Frontend Hackathon)" data-path="achievements.highlights.${i}.label" value="${esc(h.label)}">
+                        <button type="button" class="a-btn a-btn-danger a-btn-icon" data-remove="achievements.highlights" data-index="${i}"><i class="ri-delete-bin-line"></i></button>
                     </div>`).join("")}
             </div>
 
@@ -740,41 +763,37 @@ Admin Auth login + Change Password (server-side verified).
                     <h2>Achievements &amp; Prizes (${items.length})</h2>
                     <button type="button" class="a-btn a-btn-primary a-btn-sm" data-add="achievements.items" data-template="achievement"><i class="ri-add-line"></i> Add Achievement</button>
                 </div>
-                ${items.map((item, i) => `
-                    <div class="a-item-card">
-                        <div class="a-item-head">
-                            <span class="a-item-title"><i class="${esc(item.icon || "ri-trophy-line")}"></i> ${esc(item.title || "Achievement")}</span>
-                            <div class="a-item-actions">
-                                <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-move="achievements.items" data-index="${i}" data-dir="-1">↑</button>
-                                <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-move="achievements.items" data-index="${i}" data-dir="1">↓</button>
-                                <button type="button" class="a-btn a-btn-danger a-btn-sm" data-remove="achievements.items" data-index="${i}"><i class="ri-delete-bin-line"></i> Delete</button>
+                <span class="a-tip"><i class="ri-sparkling-line"></i> Icons and colors are chosen automatically from title &amp; prize.</span>
+                <div class="a-list">
+                    ${items.map((item, i) => accordionCard({
+                        key: `ach:${i}`,
+                        listPath: "achievements.items",
+                        index: i,
+                        icon: autoIcon(`${item.title || ""} ${item.categoryLabel || ""} ${item.prizeBadge || ""}`, "achievement", item.icon),
+                        title: item.title || "Achievement",
+                        subtitle: [item.prizeBadge, item.categoryLabel || item.category].filter(Boolean).join(" · "),
+                        bodyHtml: `
+                            <div class="a-grid-3">
+                                ${inputField("Title", `achievements.items.${i}.title`)}
+                                ${selectField("Category", `achievements.items.${i}.category`, [
+                                    { value: "hackathon", label: "Hackathons & Prizes" },
+                                    { value: "academic", label: "Academic" },
+                                    { value: "coding", label: "Coding Platforms" }
+                                ])}
+                                ${inputField("Prize / Badge", `achievements.items.${i}.prizeBadge`, { placeholder: "1st Prize" })}
                             </div>
-                        </div>
-                        <div class="a-grid-3">
-                            ${inputField("Title", `achievements.items.${i}.title`)}
-                            ${selectField("Filter Category", `achievements.items.${i}.category`, [
-                                { value: "hackathon", label: "Hackathons & Prizes" },
-                                { value: "academic", label: "Academic" },
-                                { value: "coding", label: "Coding Platforms" }
-                            ])}
-                            ${inputField("Category Pill Label", `achievements.items.${i}.categoryLabel`, { placeholder: "Hackathon" })}
-                        </div>
-                        <div class="a-grid-3">
-                            ${inputField("Prize Badge Text", `achievements.items.${i}.prizeBadge`, { placeholder: "1st Prize" })}
-                            ${inputField("Icon Class", `achievements.items.${i}.icon`, { placeholder: "ri-trophy-fill" })}
-                            ${inputField("Accent Color", `achievements.items.${i}.accent`, { type: "color" })}
-                        </div>
-                        ${textareaField("Description (supports **bold**)", `achievements.items.${i}.description`, { rows: 3 })}
-                        <div class="a-grid-3">
-                            ${inputField("Footer Note", `achievements.items.${i}.metaNote`, { placeholder: "Project: WayMate" })}
-                            ${inputField("Optional Link URL", `achievements.items.${i}.linkUrl`, { placeholder: "waymate.html or https://..." })}
-                            ${inputField("Link Label", `achievements.items.${i}.linkLabel`, { placeholder: "View Case Study" })}
-                        </div>
-                        <div class="a-grid-2">
-                            ${uploadField("Prize Certificate Image (optional)", `achievements.items.${i}.certImg`, { accept: "image/*", folder: "achievements" })}
-                            ${uploadField("Prize Certificate PDF (optional)", `achievements.items.${i}.certPdf`, { accept: "application/pdf", folder: "achievements" })}
-                        </div>
-                    </div>`).join("")}
+                            ${textareaField("Description (supports **bold**)", `achievements.items.${i}.description`, { rows: 3 })}
+                            <div class="a-grid-2">
+                                ${inputField("Footer Note", `achievements.items.${i}.metaNote`, { placeholder: "Project: WayMate" })}
+                                ${inputField("Optional Link URL", `achievements.items.${i}.linkUrl`, { placeholder: "project.html?slug=waymate" })}
+                            </div>
+                            <div class="a-grid-2">
+                                ${uploadField("Certificate Image (optional)", `achievements.items.${i}.certImg`, { accept: "image/*", folder: "achievements" })}
+                                ${uploadField("Certificate PDF (optional)", `achievements.items.${i}.certPdf`, { accept: "application/pdf", folder: "achievements" })}
+                            </div>
+                        `
+                    })).join("")}
+                </div>
             </div>`;
     }
 
@@ -782,64 +801,51 @@ Admin Auth login + Change Password (server-side verified).
         const items = state.certifications?.items || [];
         return `
             <div class="a-panel">
-                <div class="a-panel-head"><h2>Section Header</h2></div>
-                <div class="a-grid-2">
-                    ${inputField("Tag", "certifications.tag")}
-                    ${inputField("Heading", "certifications.heading")}
-                </div>
-                ${inputField("Subtitle", "certifications.subtitle")}
-            </div>
-
-            <div class="a-panel">
                 <div class="a-panel-head">
                     <h2>Certifications (${items.length})</h2>
                     <button type="button" class="a-btn a-btn-primary a-btn-sm" data-add="certifications.items" data-template="certification"><i class="ri-add-line"></i> Add Certification</button>
                 </div>
-                ${items.map((item, i) => `
-                    <div class="a-item-card">
-                        <div class="a-item-head">
-                            <span class="a-item-title"><i class="${esc(item.issuerIcon || "ri-award-line")}"></i> ${esc(item.title || "Certification")}</span>
-                            <div class="a-item-actions">
-                                <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-move="certifications.items" data-index="${i}" data-dir="-1">↑</button>
-                                <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-move="certifications.items" data-index="${i}" data-dir="1">↓</button>
-                                <button type="button" class="a-btn a-btn-danger a-btn-sm" data-remove="certifications.items" data-index="${i}"><i class="ri-delete-bin-line"></i> Delete</button>
+                <span class="a-tip"><i class="ri-sparkling-line"></i> Company logos (Microsoft, AWS, Google, Oracle, Infosys, HP, etc.) are added automatically from the Issuer name.</span>
+                <div class="a-list">
+                    ${items.map((item, i) => accordionCard({
+                        key: `cert:${i}`,
+                        listPath: "certifications.items",
+                        index: i,
+                        icon: autoIcon(`${item.issuer || ""} ${item.title || ""}`, "issuer", item.issuerIcon),
+                        title: item.title || "New Certification",
+                        subtitle: [item.issuer, item.date].filter(Boolean).join(" · "),
+                        bodyHtml: `
+                            <div class="a-grid-3">
+                                ${inputField("Certificate Name", `certifications.items.${i}.title`)}
+                                ${inputField("Issuer / Company", `certifications.items.${i}.issuer`, { placeholder: "Microsoft, AWS, Google..." })}
+                                ${inputField("Date / Validity", `certifications.items.${i}.date`, { placeholder: "Aug 2026 – Aug 2027" })}
                             </div>
-                        </div>
-                        <div class="a-grid-3">
-                            ${inputField("Certificate Name", `certifications.items.${i}.title`)}
-                            ${inputField("Issuer", `certifications.items.${i}.issuer`)}
-                            ${inputField("Date / Validity", `certifications.items.${i}.date`)}
-                        </div>
-                        <div class="a-grid-3">
-                            ${inputField("Issuer Icon Class", `certifications.items.${i}.issuerIcon`, { placeholder: "ri-award-line" })}
-                            ${inputField("Credential ID / Details", `certifications.items.${i}.serial`)}
-                            ${inputField("Verify Button Label", `certifications.items.${i}.verifyLabel`, { placeholder: "Verify Credential" })}
-                        </div>
-                        ${inputField("Official Verification URL", `certifications.items.${i}.verifyUrl`, { type: "url", placeholder: "https://..." })}
-                        <div class="a-grid-2">
-                            ${uploadField("Certificate Thumbnail / Preview Image", `certifications.items.${i}.imgUrl`, { accept: "image/*", folder: "certifications" })}
-                            ${uploadField("Certificate PDF", `certifications.items.${i}.pdfUrl`, { accept: "application/pdf", folder: "certifications" })}
-                        </div>
-                    </div>`).join("")}
+                            <div class="a-grid-2">
+                                ${inputField("Credential ID / Details", `certifications.items.${i}.serial`, { placeholder: "Credential ID: ..." })}
+                                ${inputField("Official Verification URL", `certifications.items.${i}.verifyUrl`, { type: "url", placeholder: "https://..." })}
+                            </div>
+                            <div class="a-grid-2">
+                                ${uploadField("Certificate Image", `certifications.items.${i}.imgUrl`, { accept: "image/*", folder: "certifications" })}
+                                ${uploadField("Certificate PDF", `certifications.items.${i}.pdfUrl`, { accept: "application/pdf", folder: "certifications" })}
+                            </div>
+                        `
+                    })).join("")}
+                </div>
             </div>`;
     }
 
     function renderContact() {
         return `
             <div class="a-panel">
-                <div class="a-panel-head"><h2>Contact Page Details</h2></div>
-                <div class="a-grid-2">
-                    ${inputField("Top Tag", "contact.tag")}
-                    ${inputField("Heading", "contact.heading")}
-                </div>
-                ${textareaField("Intro Paragraph", "contact.introText", { rows: 3 })}
+                <div class="a-panel-head"><h2>Contact Details</h2></div>
+                ${textareaField("Intro Text", "contact.introText", { rows: 3 })}
                 <div class="a-grid-2">
                     ${inputField("Email", "contact.email", { type: "email" })}
                     ${inputField("Phone", "contact.phone")}
-                    ${inputField("LinkedIn Display Label", "contact.linkedinLabel")}
                     ${inputField("LinkedIn URL", "contact.linkedinUrl", { type: "url" })}
-                    ${inputField("GitHub Display Label", "contact.githubLabel")}
+                    ${inputField("LinkedIn Display Text", "contact.linkedinLabel")}
                     ${inputField("GitHub URL", "contact.githubUrl", { type: "url" })}
+                    ${inputField("GitHub Display Text", "contact.githubLabel")}
                 </div>
                 ${inputField("Location", "contact.location")}
             </div>`;
@@ -847,15 +853,15 @@ Admin Auth login + Change Password (server-side verified).
 
     function renderSecurity() {
         return `
-            <div class="a-panel" style="max-width:560px;">
+            <div class="a-panel" style="max-width:520px;">
                 <div class="a-panel-head"><h2>Change Admin Password</h2></div>
-                <p style="color:var(--muted);font-size:14px;line-height:1.65;margin-bottom:18px;">
-                    Your password is managed securely by <strong>Supabase Auth</strong> (hashed server-side, never stored in GitHub or frontend code). Updating it here applies immediately across all your devices.
+                <p style="color:var(--muted);font-size:13.5px;line-height:1.65;margin-bottom:16px;">
+                    Secured by <strong>Supabase Auth</strong>. Updates immediately across every device.
                 </p>
                 <form id="change-password-form">
                     <div class="a-field">
                         <label for="pw-current">Current Password</label>
-                        <input id="pw-current" type="password" class="a-input" required placeholder="Enter current password">
+                        <input id="pw-current" type="password" class="a-input" required>
                     </div>
                     <div class="a-field">
                         <label for="pw-new">New Password</label>
@@ -863,59 +869,48 @@ Admin Auth login + Change Password (server-side verified).
                     </div>
                     <div class="a-field">
                         <label for="pw-confirm">Confirm New Password</label>
-                        <input id="pw-confirm" type="password" class="a-input" required minlength="8" placeholder="Re-enter new password">
+                        <input id="pw-confirm" type="password" class="a-input" required minlength="8">
                     </div>
                     <button type="submit" id="pw-submit-btn" class="a-btn a-btn-primary">
                         <i class="ri-key-2-line"></i> Update Password
                     </button>
                 </form>
-            </div>
-
-            <div class="a-panel" style="max-width:560px;">
-                <div class="a-panel-head"><h2>Signed-In Admin Session</h2></div>
-                <p style="color:var(--text);font-size:14px;margin-bottom:14px;">Email: <strong>${esc(currentUser?.email || "")}</strong></p>
-                <button type="button" id="sec-signout-btn" class="a-btn a-btn-danger">
-                    <i class="ri-logout-box-r-line"></i> Sign Out of Admin Panel
-                </button>
             </div>`;
     }
 
     const TEMPLATES = {
-        stat: () => ({ value: "New", label: "Label" }),
-        infoCard: () => ({ icon: "ri-information-line", title: "New Card", text: "Description here." }),
-        pillar: () => ({ icon: "ri-star-line", title: "New Pillar", text: "Description here." }),
+        stat: () => ({ value: "", label: "" }),
+        infoCard: () => ({ title: "", text: "" }),
+        pillar: () => ({ title: "", text: "" }),
         experience: () => ({
             id: `exp-${Date.now()}`,
-            date: "Month YYYY – Month YYYY",
-            title: "Role Title",
-            company: "Organization",
-            description: "Summary of your work.",
-            bullets: ["Key contribution"],
+            date: "",
+            title: "",
+            company: "",
+            description: "",
+            bullets: [],
             certLabel: "Internship Certificate",
-            certTitle: "Internship Certificate",
+            certTitle: "",
             certImg: "",
             certPdf: ""
         }),
         skillCategory: () => ({
             id: `cat-${Date.now()}`,
-            title: "New Category",
-            icon: "ri-code-line",
-            accent: "#3b82f6",
-            summary: "Brief summary of this skill group.",
-            items: [{ name: "Skill Name", short: "Skill", icon: "ri-checkbox-blank-circle-line", tag: "Tag" }]
+            title: "",
+            summary: "",
+            items: [{ name: "", tag: "" }]
         }),
-        skillItem: () => ({ name: "New Skill", short: "Skill", icon: "ri-code-s-slash-line", tag: "Tag" }),
+        skillItem: () => ({ name: "", tag: "" }),
         project: () => ({
-            slug: `project-${Date.now()}`,
+            slug: "",
             caseStudyTag: "CASE STUDY",
             legacyPage: "",
             badge: "Web App",
-            icon: "ri-code-s-slash-line",
-            title: "New Project",
-            homeSummary: "Short summary shown on the home page.",
-            summary: "Summary shown on the projects page.",
-            tech: ["React", "Node.js"],
-            detailTech: ["React", "Node.js"],
+            title: "",
+            homeSummary: "",
+            summary: "",
+            tech: [],
+            detailTech: [],
             githubUrl: "",
             liveUrl: "",
             liveLabel: "View Live App",
@@ -923,44 +918,50 @@ Admin Auth login + Change Password (server-side verified).
             problem: "",
             solution: "",
             featuresHeading: "Key Features",
-            features: ["Feature 1"],
+            features: [],
             implementation: "",
             results: ""
         }),
         education: () => ({
-            date: "YYYY – YYYY",
-            degree: "Degree / Program",
-            institution: "Institution Name",
-            description: "Overview of your studies.",
-            bullets: ["Highlight"]
+            date: "",
+            degree: "",
+            institution: "",
+            description: "",
+            bullets: []
         }),
         achievement: () => ({
             category: "hackathon",
             categoryLabel: "Hackathon",
-            accent: "#fbbf24",
-            icon: "ri-trophy-line",
-            badgeIcon: "ri-award-line",
-            prizeBadge: "Prize",
-            title: "New Achievement",
-            description: "Describe what you accomplished.",
-            metaIcon: "ri-award-line",
-            metaNote: "Event / Year",
+            prizeBadge: "",
+            title: "",
+            description: "",
+            metaNote: "",
             linkUrl: "",
-            linkLabel: "",
+            linkLabel: "View",
             certImg: "",
             certPdf: ""
         }),
         certification: () => ({
-            issuer: "Issuer Name",
-            issuerIcon: "ri-award-line",
-            date: "Month YYYY",
-            title: "Certification Name",
+            issuer: "",
+            date: "",
+            title: "",
             serial: "",
             imgUrl: "",
             pdfUrl: "",
             verifyUrl: "",
             verifyLabel: "Verify Credential"
         })
+    };
+
+    const ADD_ACC_PREFIX = {
+        "about.infoCards": "info",
+        "about.pillars": "pillar",
+        "experience.items": "exp",
+        "skills": "skillcat",
+        "projects": "proj",
+        "education.items": "edu",
+        "achievements.items": "ach",
+        "certifications.items": "cert"
     };
 
     function renderActiveTab() {
@@ -972,36 +973,35 @@ Admin Auth login + Change Password (server-side verified).
             b.classList.toggle("active", b.dataset.tab === activeTab);
         });
 
-        const isEditableSection = SECTIONS.includes(activeTab);
-        saveBtn.classList.toggle("hidden", !isEditableSection);
+        saveBtn.classList.toggle("hidden", !SECTIONS.includes(activeTab));
+        updateUnsavedUI();
 
-        let html = "";
-        switch (activeTab) {
-            case "overview": html = renderOverview(); break;
-            case "site": html = renderSite(); break;
-            case "home": html = renderHome(); break;
-            case "about": html = renderAbout(); break;
-            case "experience": html = renderExperience(); break;
-            case "skills": html = renderSkills(); break;
-            case "projects": html = renderProjects(); break;
-            case "education": html = renderEducation(); break;
-            case "achievements": html = renderAchievements(); break;
-            case "certifications": html = renderCertifications(); break;
-            case "contact": html = renderContact(); break;
-            case "security": html = renderSecurity(); break;
-        }
-        contentArea.innerHTML = html;
+        const map = {
+            overview: renderOverview,
+            site: renderSite,
+            home: renderHome,
+            about: renderAbout,
+            experience: renderExperience,
+            skills: renderSkills,
+            projects: renderProjects,
+            education: renderEducation,
+            achievements: renderAchievements,
+            certifications: renderCertifications,
+            contact: renderContact,
+            security: renderSecurity
+        };
+        contentArea.innerHTML = (map[activeTab] || renderOverview)();
         bindOverviewOrSecurity();
     }
 
     function bindOverviewOrSecurity() {
         document.getElementById("btn-sync-all")?.addEventListener("click", async (e) => {
             const btn = e.currentTarget;
-            if (!confirm("Upload all 10 current sections to Supabase? Existing rows in Supabase will be updated.")) return;
+            if (!confirm("Upload all 10 current sections to Supabase?")) return;
             btn.disabled = true;
             try {
                 await pushAllSections(state);
-                toast("All 10 sections synced to Supabase!");
+                toast("All 10 sections synced live!");
                 renderActiveTab();
             } catch (err) {
                 toast(`Sync failed: ${err.message}`, true);
@@ -1033,7 +1033,7 @@ Admin Auth login + Change Password (server-side verified).
                     SECTIONS.forEach((s) => {
                         if (parsed[s] !== undefined) state[s] = parsed[s];
                     });
-                    toast("JSON loaded into draft. Click 'Sync Current Data to Supabase' to publish.");
+                    toast("JSON loaded. Click 'Sync Current Data to Supabase' to publish.");
                     renderActiveTab();
                 } catch {
                     toast("Invalid JSON file.", true);
@@ -1043,13 +1043,11 @@ Admin Auth login + Change Password (server-side verified).
         });
 
         document.getElementById("btn-reset-defaults")?.addEventListener("click", () => {
-            if (!confirm("Reset local draft back to default portfolio data? (Supabase won't change until you click Sync or Save.)")) return;
+            if (!confirm("Reset draft back to default snapshot?")) return;
             state = deepClone(window.PORTFOLIO_DEFAULTS || {});
-            toast("Draft reset to defaults.");
+            toast("Draft reset.");
             renderActiveTab();
         });
-
-        document.getElementById("sec-signout-btn")?.addEventListener("click", handleSignOut);
 
         document.getElementById("change-password-form")?.addEventListener("submit", async (e) => {
             e.preventDefault();
@@ -1058,29 +1056,17 @@ Admin Auth login + Change Password (server-side verified).
             const confirmPw = document.getElementById("pw-confirm").value;
             const btn = document.getElementById("pw-submit-btn");
 
-            if (newPw !== confirmPw) {
-                toast("New passwords do not match.", true);
-                return;
-            }
-            if (newPw.length < 8) {
-                toast("New password must be at least 8 characters.", true);
-                return;
-            }
+            if (newPw !== confirmPw) return toast("New passwords do not match.", true);
+            if (newPw.length < 8) return toast("Password must be at least 8 characters.", true);
 
             btn.disabled = true;
             try {
-                // Re-authenticate with current password before updating
-                const { error: authErr } = await sb.auth.signInWithPassword({
-                    email: currentUser.email,
-                    password: currentPw
-                });
+                const { error: authErr } = await sb.auth.signInWithPassword({ email: currentUser.email, password: currentPw });
                 if (authErr) throw new Error("Current password is incorrect.");
-
                 const { error: updErr } = await sb.auth.updateUser({ password: newPw });
                 if (updErr) throw updErr;
-
                 e.target.reset();
-                toast("Password updated successfully!");
+                toast("Password updated!");
             } catch (err) {
                 toast(err.message || "Could not update password.", true);
             } finally {
@@ -1090,30 +1076,86 @@ Admin Auth login + Change Password (server-side verified).
     }
 
     /*========================
-    DELEGATED EDITOR EVENTS
+    LIVE AUTO-ICON UPDATES WHILE TYPING
     =========================*/
+
+    function refreshLiveCardHeader(path) {
+        const m = path.match(/^(certifications\.items|achievements\.items|projects|skills|about\.infoCards|about\.pillars)\.(\d+)\./);
+        if (!m) return;
+        const [, listPath, idxStr] = m;
+        const idx = Number(idxStr);
+        const prefix = ADD_ACC_PREFIX[listPath];
+        if (!prefix) return;
+        const key = `${prefix}:${idx}`;
+        const card = contentArea.querySelector(`[data-acc-card="${key}"]`);
+        if (!card) return;
+        const iconSlot = card.querySelector(`[data-icon-slot="${key}"] i`);
+        const titleEl = card.querySelector(".a-item-title");
+        const item = (getByPath(state, listPath) || [])[idx];
+        if (!item) return;
+
+        let newIcon = "";
+        let newTitle = "";
+        if (listPath === "certifications.items") {
+            newIcon = autoIcon(`${item.issuer || ""} ${item.title || ""}`, "issuer", "");
+            newTitle = item.title || "New Certification";
+        } else if (listPath === "achievements.items") {
+            newIcon = autoIcon(`${item.title || ""} ${item.categoryLabel || ""} ${item.prizeBadge || ""}`, "achievement", "");
+            newTitle = item.title || "Achievement";
+        } else if (listPath === "projects") {
+            newIcon = autoIcon(`${item.title || ""} ${item.badge || ""} ${(item.tech || []).join(" ")}`, "project", "");
+            newTitle = item.title || "New Project";
+        } else if (listPath === "skills") {
+            newIcon = autoIcon(item.title || item.id, "skillCategory", "");
+            newTitle = item.title || "New Category";
+        } else if (listPath === "about.infoCards") {
+            newIcon = autoIcon(item.title, "info", "");
+            newTitle = item.title || "Info Card";
+        } else if (listPath === "about.pillars") {
+            newIcon = autoIcon(item.title, "pillar", "");
+            newTitle = item.title || "Pillar";
+        }
+
+        if (iconSlot && newIcon) iconSlot.className = newIcon;
+        if (titleEl && newTitle) titleEl.textContent = newTitle;
+    }
 
     contentArea.addEventListener("input", (e) => {
         const el = e.target;
         const path = el.dataset.path;
         if (!path) return;
-        const mode = el.dataset.mode;
 
         let value = el.value;
-        if (mode === "lines") {
+        if (el.dataset.mode === "lines") {
             value = el.value.split("\n").map((s) => s.trim()).filter(Boolean);
-        } else if (mode === "csv") {
+        } else if (el.dataset.mode === "csv") {
             value = el.value.split(",").map((s) => s.trim()).filter(Boolean);
-        } else if (mode === "paragraphs") {
+        } else if (el.dataset.mode === "paragraphs") {
             value = el.value.split(/\n\s*\n/).map((s) => s.trim()).filter(Boolean);
         }
         setByPath(state, path, value);
+        markDirty(activeTab);
+
+        // Live icon preview for individual skill row
+        if (el.dataset.liveSkill) {
+            const slot = contentArea.querySelector(`[data-skill-icon="${el.dataset.liveSkill}"] i`);
+            if (slot) slot.className = autoIcon(el.value, "skill", "");
+        }
+        refreshLiveCardHeader(path);
     });
 
     contentArea.addEventListener("change", (e) => {
         const el = e.target;
         if (el.tagName === "SELECT" && el.dataset.path) {
             setByPath(state, el.dataset.path, el.value);
+            markDirty(activeTab);
+            if (el.dataset.path.startsWith("achievements.items.") && el.dataset.path.endsWith(".category")) {
+                const idx = Number(el.dataset.path.split(".")[2]);
+                const it = state.achievements?.items?.[idx];
+                if (it) {
+                    it.categoryLabel = it.category === "academic" ? "Academic" : it.category === "coding" ? "Coding" : "Hackathon";
+                }
+            }
         }
     });
 
@@ -1125,6 +1167,9 @@ Admin Auth login + Change Password (server-side verified).
             const arr = getByPath(state, path);
             if (Array.isArray(arr) && TEMPLATES[tpl]) {
                 arr.push(TEMPLATES[tpl]());
+                const prefix = ADD_ACC_PREFIX[path];
+                if (prefix) expandedKeys.add(`${prefix}:${arr.length - 1}`);
+                markDirty(activeTab);
                 renderActiveTab();
             }
             return;
@@ -1137,6 +1182,9 @@ Admin Auth login + Change Password (server-side verified).
             const arr = getByPath(state, path);
             if (Array.isArray(arr) && !Number.isNaN(idx)) {
                 arr.splice(idx, 1);
+                const prefix = ADD_ACC_PREFIX[path];
+                if (prefix) expandedKeys.delete(`${prefix}:${idx}`);
+                markDirty(activeTab);
                 renderActiveTab();
             }
             return;
@@ -1148,8 +1196,8 @@ Admin Auth login + Change Password (server-side verified).
             const idx = Number(moveBtn.dataset.index);
             const dir = Number(moveBtn.dataset.dir);
             const arr = getByPath(state, path);
-            if (Array.isArray(arr)) {
-                moveArrayItem(arr, idx, dir);
+            if (Array.isArray(arr) && moveArrayItem(arr, idx, dir)) {
+                markDirty(activeTab);
                 renderActiveTab();
             }
             return;
@@ -1167,17 +1215,16 @@ Admin Auth login + Change Password (server-side verified).
             picker.onchange = async () => {
                 const file = picker.files?.[0];
                 if (!file) return;
-                if (file.size > 10 * 1024 * 1024) {
-                    toast("File must be under 10 MB.", true);
-                    return;
-                }
+                if (file.size > 10 * 1024 * 1024) return toast("File must be under 10 MB.", true);
+
                 const orig = uploadBtn.innerHTML;
                 uploadBtn.disabled = true;
                 uploadBtn.innerHTML = `<i class="ri-loader-4-line"></i> Uploading…`;
                 try {
                     const url = await uploadFileToSupabase(file, folder);
                     setByPath(state, targetPath, url);
-                    toast("Uploaded to Supabase Storage! Click Save & Publish to apply.");
+                    markDirty(activeTab);
+                    toast("Uploaded! Click Save & Publish to apply.");
                     renderActiveTab();
                 } catch (err) {
                     toast(`Upload failed: ${err.message}`, true);
@@ -1187,11 +1234,21 @@ Admin Auth login + Change Password (server-side verified).
                 }
             };
             picker.click();
+            return;
+        }
+
+        // Accordion toggle (ignore clicks inside action buttons except chevron)
+        const toggleEl = e.target.closest("[data-acc-toggle]");
+        if (toggleEl && (!e.target.closest("[data-stop-toggle]") || e.target.closest(".a-chevron") || toggleEl.matches("button"))) {
+            const key = toggleEl.dataset.accToggle;
+            if (expandedKeys.has(key)) expandedKeys.delete(key);
+            else expandedKeys.add(key);
+            renderActiveTab();
         }
     });
 
     /*========================
-    NAV, SAVE & AUTH FLOW
+    NAV, SAVE & AUTH
     =========================*/
 
     document.getElementById("admin-nav")?.addEventListener("click", (e) => {
@@ -1202,9 +1259,7 @@ Admin Auth login + Change Password (server-side verified).
     });
 
     saveBtn?.addEventListener("click", () => {
-        if (SECTIONS.includes(activeTab)) {
-            saveSection(activeTab);
-        }
+        if (SECTIONS.includes(activeTab)) saveSection(activeTab);
     });
 
     async function handleSignOut() {
@@ -1221,7 +1276,7 @@ Admin Auth login + Change Password (server-side verified).
         const isAdmin = await verifyAdmin(user);
         if (!isAdmin) {
             await sb.auth.signOut();
-            showLoginError("Access denied: this account is not authorized as an admin in public.admin_users.");
+            showLoginError("Access denied: this account is not authorized as an admin.");
             return;
         }
         currentUser = user;
@@ -1236,15 +1291,10 @@ Admin Auth login + Change Password (server-side verified).
     loginForm?.addEventListener("submit", async (e) => {
         e.preventDefault();
         clearLoginError();
-
-        if (!sb) {
-            showLoginError("Supabase is not configured yet. Follow the setup instructions in supabase/schema.sql and js/supabase-config.js.");
-            return;
-        }
+        if (!sb) return showLoginError("Supabase is not configured yet.");
 
         const email = document.getElementById("login-email").value.trim();
         const password = document.getElementById("login-password").value;
-
         loginBtn.disabled = true;
         loginBtn.innerHTML = `<i class="ri-loader-4-line"></i> Signing In…`;
 
@@ -1271,9 +1321,7 @@ Admin Auth login + Change Password (server-side verified).
             return;
         }
         const { data } = await sb.auth.getSession();
-        if (data?.session?.user) {
-            await enterDashboard(data.session.user);
-        }
+        if (data?.session?.user) await enterDashboard(data.session.user);
     }
 
     boot();

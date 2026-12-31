@@ -284,6 +284,20 @@ window.initSkillsPage = function initSkillsPage() {
         });
     }
 
+    function _autoIcon(text, ctx, fallback) {
+        if (typeof window.resolveIcon === "function") {
+            return window.resolveIcon(text, ctx, fallback);
+        }
+        return fallback || "ri-code-s-slash-line";
+    }
+
+    function _autoAccent(idOrTitle, idx, explicit) {
+        if (typeof window.resolveSkillCategoryAccent === "function") {
+            return window.resolveSkillCategoryAccent(idOrTitle, idx);
+        }
+        return explicit || "#3b82f6";
+    }
+
     function renderCards() {
         const list = activeFilter === "all"
             ? categories
@@ -291,12 +305,12 @@ window.initSkillsPage = function initSkillsPage() {
 
         grid.innerHTML = list
             .map(
-                (cat) => `
-                <article class="skill-card" style="--skill-accent: ${_escapeHtml(cat.accent || "#3b82f6")};">
+                (cat, idx) => `
+                <article class="skill-card" style="--skill-accent: ${_escapeHtml(_autoAccent(cat.title || cat.id, idx, cat.accent))};">
                     <div class="skill-card-head">
                         <div class="skill-card-title">
                             <div class="skill-icon">
-                                <i class="${_escapeHtml(cat.icon || "ri-code-line")}"></i>
+                                <i class="${_escapeHtml(_autoIcon(cat.title || cat.id, "skillCategory", cat.icon))}"></i>
                             </div>
                             <h3>${_escapeHtml(cat.title)}</h3>
                         </div>
@@ -308,7 +322,7 @@ window.initSkillsPage = function initSkillsPage() {
                             .map(
                                 (item) => `
                                 <div class="skill-pill">
-                                    <i class="${_escapeHtml(item.icon || "ri-checkbox-blank-circle-line")}"></i>
+                                    <i class="${_escapeHtml(_autoIcon(`${item.name || ""} ${item.tag || ""}`, "skill", item.icon))}"></i>
                                     <strong>${_escapeHtml(item.name)}</strong>
                                     ${item.tag ? `<span>${_escapeHtml(item.tag)}</span>` : ""}
                                 </div>`

@@ -261,7 +261,7 @@ window.PORTFOLIO_DEFAULTS = {
         {
             slug: "waymate",
             caseStudyTag: "CASE STUDY · 1ST PRIZE FRONTEND HACKATHON",
-            legacyPage: "waymate.html",
+            legacyPage: "",
             badge: "1st Prize · Full Stack Web App",
             icon: "ri-roadster-line",
             title: "WayMate – Student Ride Sharing Platform",
@@ -289,7 +289,7 @@ window.PORTFOLIO_DEFAULTS = {
         {
             slug: "stock-market-analytics",
             caseStudyTag: "CASE STUDY",
-            legacyPage: "stock market.html",
+            legacyPage: "",
             badge: "Machine Learning",
             icon: "ri-line-chart-line",
             title: "Stock Market Analytics & Forecasting Pipeline",
@@ -315,7 +315,7 @@ window.PORTFOLIO_DEFAULTS = {
         {
             slug: "smart-campus-navigator",
             caseStudyTag: "CASE STUDY",
-            legacyPage: "smart campus navigator.html",
+            legacyPage: "",
             badge: "Web & Mobile App",
             icon: "ri-map-pin-line",
             title: "Smart Campus Navigator",
@@ -343,7 +343,7 @@ window.PORTFOLIO_DEFAULTS = {
         {
             slug: "student-management-system",
             caseStudyTag: "CASE STUDY",
-            legacyPage: "student management system.html",
+            legacyPage: "",
             badge: "Full Stack",
             icon: "ri-database-line",
             title: "Student Management System",
@@ -416,7 +416,7 @@ window.PORTFOLIO_DEFAULTS = {
                 description: "Secured **1st Prize** at the Frontend Technologies Hackathon conducted by the Department of CSE (AI&ML and Data Science), PVPSIT for building **WayMate**—a student-focused community mobility platform for short-distance ride sharing and peer bike/scooter lending across hostel, PG, and campus communities.",
                 metaIcon: "ri-car-line",
                 metaNote: "Project: WayMate",
-                linkUrl: "waymate.html",
+                linkUrl: "project.html?slug=waymate",
                 linkLabel: "View Case Study",
                 certImg: "",
                 certPdf: ""

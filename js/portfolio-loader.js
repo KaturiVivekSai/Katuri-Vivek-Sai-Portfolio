@@ -31,9 +31,39 @@ whichever page is currently open.
         return "";
     }
 
+    function autoIcon(text, ctx, explicit) {
+        if (typeof window.resolveIcon === "function") {
+            return window.resolveIcon(text, ctx, explicit);
+        }
+        return explicit || "ri-star-line";
+    }
+
+    function autoAchAccent(category, title, explicit) {
+        if (typeof window.resolveAchievementAccent === "function") {
+            return window.resolveAchievementAccent(category, title);
+        }
+        return explicit || "#60a5fa";
+    }
+
+    const LEGACY_PROJECT_MAP = {
+        "waymate.html": "waymate",
+        "stock market.html": "stock-market-analytics",
+        "smart campus navigator.html": "smart-campus-navigator",
+        "student management system.html": "student-management-system"
+    };
+
+    function normalizeInternalLink(url) {
+        const u = safeUrl(url);
+        if (!u) return "";
+        const lower = decodeURIComponent(u).toLowerCase();
+        if (LEGACY_PROJECT_MAP[lower]) {
+            return `project.html?slug=${encodeURIComponent(LEGACY_PROJECT_MAP[lower])}`;
+        }
+        return u;
+    }
+
     function projectLink(proj) {
         if (!proj) return "projects.html";
-        if (proj.legacyPage) return proj.legacyPage;
         return `project.html?slug=${encodeURIComponent(proj.slug || "")}`;
     }
 
@@ -272,7 +302,7 @@ whichever page is currently open.
                         .map(
                             (card) => `
                             <div class="info-card show">
-                                <h4><i class="${esc(card.icon || "ri-information-line")}"></i> ${esc(card.title)}</h4>
+                                <h4><i class="${esc(autoIcon(card.title, "info", card.icon))}"></i> ${esc(card.title)}</h4>
                                 <p>${richText(card.text)}</p>
                             </div>`
                         )
@@ -284,7 +314,7 @@ whichever page is currently open.
                         .map(
                             (pl) => `
                             <div class="pillar-card">
-                                <i class="${esc(pl.icon || "ri-star-line")}"></i>
+                                <i class="${esc(autoIcon(pl.title, "pillar", pl.icon))}"></i>
                                 <h4>${esc(pl.title)}</h4>
                                 <p>${richText(pl.text)}</p>
                             </div>`
@@ -377,7 +407,7 @@ whichever page is currently open.
                         ${p.badge ? `<div class="project-badge">${esc(p.badge)}</div>` : ""}
                         ${img
                             ? `<div style="margin-bottom:18px;border-radius:16px;overflow:hidden;border:1px solid var(--border);height:165px;"><img src="${esc(img)}" alt="${esc(p.title)}" style="width:100%;height:100%;object-fit:cover;display:block;"></div>`
-                            : `<div class="project-image"><i class="${esc(p.icon || "ri-code-s-slash-line")}"></i></div>`}
+                            : `<div class="project-image"><i class="${esc(autoIcon(`${p.title || ""} ${p.badge || ""} ${tech.join(" ")}`, "project", p.icon))}"></i></div>`}
                         <div class="project-content">
                             <h3>${esc(p.title)}</h3>
                             <p>${esc(p.summary)}</p>
@@ -533,23 +563,27 @@ whichever page is currently open.
             .map((item) => {
                 const img = safeUrl(item.certImg);
                 const pdf = safeUrl(item.certPdf);
-                const linkUrl = safeUrl(item.linkUrl);
+                const linkUrl = normalizeInternalLink(item.linkUrl);
+                const accent = autoAchAccent(item.category, item.title, item.accent);
+                const icon = autoIcon(`${item.title || ""} ${item.categoryLabel || ""} ${item.prizeBadge || ""}`, "achievement", item.icon);
+                const badgeIcon = autoIcon(item.prizeBadge || item.title, "badge", item.badgeIcon);
+                const metaIcon = autoIcon(item.metaNote || item.title, "meta", item.metaIcon);
 
                 return `
-                    <article class="ach-card show" data-category="${esc(item.category || "hackathon")}" style="--ach-accent:${esc(item.accent || "#60a5fa")};">
+                    <article class="ach-card show" data-category="${esc(item.category || "hackathon")}" style="--ach-accent:${esc(accent)};">
                         <div>
                             <div class="ach-card-top">
-                                <div class="ach-icon"><i class="${esc(item.icon || "ri-trophy-line")}"></i></div>
+                                <div class="ach-icon"><i class="${esc(icon)}"></i></div>
                                 <div class="ach-badges">
                                     ${item.categoryLabel ? `<span class="ach-category">${esc(item.categoryLabel)}</span>` : ""}
-                                    ${item.prizeBadge ? `<span class="ach-prize-badge"><i class="${esc(item.badgeIcon || "ri-award-line")}"></i> ${esc(item.prizeBadge)}</span>` : ""}
+                                    ${item.prizeBadge ? `<span class="ach-prize-badge"><i class="${esc(badgeIcon)}"></i> ${esc(item.prizeBadge)}</span>` : ""}
                                 </div>
                             </div>
                             <h3>${esc(item.title)}</h3>
                             <p>${richText(item.description)}</p>
                         </div>
                         <div class="ach-footer">
-                            <span class="ach-meta-note"><i class="${esc(item.metaIcon || "ri-award-line")}"></i> ${esc(item.metaNote || "")}</span>
+                            <span class="ach-meta-note"><i class="${esc(metaIcon)}"></i> ${esc(item.metaNote || "")}</span>
                             <div class="ach-attachment-actions">
                                 ${img ? `
                                     <button type="button" class="cert-btn cert-btn-view"
@@ -601,7 +635,7 @@ whichever page is currently open.
                     <article class="cert-card show">
                         <div class="cert-content">
                             <div class="cert-meta">
-                                <span class="cert-issuer"><i class="${esc(item.issuerIcon || "ri-award-line")}"></i> ${esc(item.issuer)}</span>
+                                <span class="cert-issuer"><i class="${esc(autoIcon(`${item.issuer || ""} ${item.title || ""}`, "issuer", item.issuerIcon))}"></i> ${esc(item.issuer)}</span>
                                 ${item.date ? `<span class="cert-date">${esc(item.date)}</span>` : ""}
                             </div>
                             <h3>${esc(item.title)}</h3>
