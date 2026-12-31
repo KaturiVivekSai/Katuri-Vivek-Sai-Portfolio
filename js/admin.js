@@ -346,6 +346,17 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
         });
     }
 
+    function applyAdminFavicon(url) {
+        if (!url) return;
+        const head = document.head || document.getElementsByTagName("head")[0];
+        if (!head) return;
+        head.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]').forEach((el) => el.remove());
+        const link = document.createElement("link");
+        link.rel = "icon";
+        link.href = url;
+        head.appendChild(link);
+    }
+
     async function saveSection(section) {
         if (!SECTIONS.includes(section)) return;
         const table = window.SUPABASE_CONFIG?.contentTable || "portfolio_content";
@@ -366,6 +377,9 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
             dirtySections.delete(section);
             clearPortfolioCache();
             updateUnsavedUI();
+            if (section === "site" && state.site?.faviconUrl) {
+                applyAdminFavicon(state.site.faviconUrl);
+            }
             toast(`Published "${section}" live!`);
         } catch (err) {
             toast(`Save failed: ${err.message || err}`, true);
@@ -1206,11 +1220,11 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
             renderActiveTab();
         });
 
-        document.getElementById("btn-use-avatar-as-favicon")?.addEventListener("click", () => {
+        document.getElementById("btn-use-avatar-as-favicon")?.addEventListener("click", async () => {
             if (!state.about?.avatarUrl) return;
             state.site.faviconUrl = state.about.avatarUrl;
-            markDirty("site");
-            toast("Favicon set from About Avatar! Click 'Save & Publish Section'.");
+            applyAdminFavicon(state.site.faviconUrl);
+            await saveSection("site");
             renderActiveTab();
         });
 
@@ -1410,23 +1424,27 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
             const currentUrl = getByPath(state, targetPath) || "";
             const storagePath = extractStoragePath(currentUrl);
             if (!confirm(storagePath
-                ? "Remove this file from the field AND permanently delete it from Supabase Storage?"
-                : "Clear this file URL from the field?")) return;
+                ? "Remove this image/PDF from the live site AND permanently delete it from Supabase Storage?"
+                : "Remove this image/PDF from this section on the live site? (Local GitHub repo file stays intact.)")) return;
 
+            clearFileBtn.disabled = true;
             (async () => {
-                try {
-                    if (storagePath) {
+                let storageWarning = "";
+                if (storagePath) {
+                    try {
                         await deleteStoragePath(storagePath);
+                    } catch (err) {
+                        storageWarning = ` (Storage note: ${err.message})`;
                     }
-                    setByPath(state, targetPath, "");
-                    markDirty(activeTab);
-                    toast(storagePath
-                        ? "Deleted from Supabase Storage! Click Save & Publish to update the page."
-                        : "File URL removed. Click Save & Publish to update.");
-                    renderActiveTab();
-                } catch (err) {
-                    toast(`Could not delete file: ${err.message}`, true);
                 }
+                setByPath(state, targetPath, "");
+                await saveSection(activeTab);
+                if (storageWarning) {
+                    toast(`Removed from page${storageWarning}`, true);
+                } else {
+                    toast(storagePath ? "Deleted from Storage & published live!" : "Removed & published live!");
+                }
+                renderActiveTab();
             })();
             return;
         }
@@ -1534,6 +1552,7 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
         loginView.classList.add("hidden");
         dashView.classList.remove("hidden");
         await loadRemoteData();
+        if (state.site?.faviconUrl) applyAdminFavicon(state.site.faviconUrl);
         renderActiveTab();
     }
 

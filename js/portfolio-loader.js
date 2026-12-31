@@ -130,22 +130,24 @@ whichever page is currently open.
         else if (/\.webp(\?|$)/i.test(href)) typeAttr = "image/webp";
         else if (/\.jpe?g(\?|$)/i.test(href)) typeAttr = "image/jpeg";
 
+        const cacheBusted = href + (href.includes("?") ? "&" : "?") + "fv=" + encodeURIComponent(String(href).slice(-12));
+
         head.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]').forEach((el) => el.remove());
 
         const link = document.createElement("link");
         link.rel = "icon";
         link.type = typeAttr;
-        link.href = href;
+        link.href = cacheBusted;
         head.appendChild(link);
 
         const shortcut = document.createElement("link");
         shortcut.rel = "shortcut icon";
-        shortcut.href = href;
+        shortcut.href = cacheBusted;
         head.appendChild(shortcut);
 
         const apple = document.createElement("link");
         apple.rel = "apple-touch-icon";
-        apple.href = href;
+        apple.href = cacheBusted;
         head.appendChild(apple);
     }
 
