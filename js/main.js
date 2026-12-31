@@ -1,6 +1,6 @@
 /*==========================================================
 VIVEK SAI KATURI PORTFOLIO
-MAIN JAVASCRIPT
+MAIN JAVASCRIPT (Supports live re-initialization from CMS)
 ==========================================================*/
 
 /*========================
@@ -10,9 +10,7 @@ LOADER
 window.addEventListener("load", () => {
     const loader = document.querySelector(".loader");
     if (loader) {
-        setTimeout(() => {
-            loader.classList.add("hide");
-        }, 800);
+        setTimeout(() => loader.classList.add("hide"), 800);
     }
 });
 
@@ -57,12 +55,12 @@ ACTIVE NAV LINK BY CURRENT PAGE
         "stock market.html",
         "smart campus navigator.html",
         "student management system.html",
-        "waymate.html"
+        "waymate.html",
+        "project.html"
     ];
     const currentPage = projectDetailPages.includes(rawPage) ? "projects.html" : (rawPage || "index.html");
 
-    const links = document.querySelectorAll(".nav-links a");
-    links.forEach((link) => {
+    document.querySelectorAll(".nav-links a").forEach((link) => {
         const href = (link.getAttribute("href") || "").toLowerCase();
         if (href === currentPage) {
             link.classList.add("active");
@@ -78,8 +76,9 @@ ACTIVE NAV LINK BY CURRENT PAGE
 SCROLL REVEAL
 =========================*/
 
-function observeReveals(selector) {
-    const elements = document.querySelectorAll(selector);
+window.observeReveals = function observeReveals(selector) {
+    const sel = selector || ".project-card, .stack-grid div, .achievement-card, .cta, .cert-card, .ach-card, .info-card, .timeline-card";
+    const elements = document.querySelectorAll(sel);
     if (!elements.length) return;
 
     const revealObserver = new IntersectionObserver(
@@ -91,16 +90,18 @@ function observeReveals(selector) {
                 }
             });
         },
-        { threshold: 0.1 }
+        { threshold: 0.08 }
     );
 
     elements.forEach((el) => {
-        el.classList.add("reveal");
-        revealObserver.observe(el);
+        if (!el.classList.contains("show")) {
+            el.classList.add("reveal");
+            revealObserver.observe(el);
+        }
     });
-}
+};
 
-observeReveals(".project-card, .stack-grid div, .achievement-card, .cta, .cert-card, .ach-card, .info-card, .timeline-card");
+window.observeReveals();
 
 /*========================
 CUSTOM CURSOR
@@ -114,9 +115,16 @@ if (cursor) {
         cursor.style.top = e.clientY + "px";
     });
 
-    document.querySelectorAll("a, button").forEach((item) => {
-        item.addEventListener("mouseenter", () => cursor.classList.add("cursor-grow"));
-        item.addEventListener("mouseleave", () => cursor.classList.remove("cursor-grow"));
+    document.addEventListener("mouseover", (e) => {
+        if (e.target.closest("a, button")) {
+            cursor.classList.add("cursor-grow");
+        }
+    });
+
+    document.addEventListener("mouseout", (e) => {
+        if (e.target.closest("a, button")) {
+            cursor.classList.remove("cursor-grow");
+        }
     });
 }
 
@@ -124,7 +132,12 @@ if (cursor) {
 HOME PAGE: DYNAMIC ORBITING SKILLS (UPDATES EVERY 5 SECONDS)
 =========================*/
 
-(function initSkillOrbit() {
+let _orbitInterval = null;
+let _orbitRaf = null;
+let _orbitBound = false;
+let _orbitIsHovered = false;
+
+window.initSkillOrbit = function initSkillOrbit() {
     const heroCard = document.querySelector(".hero-card");
     if (!heroCard) return;
 
@@ -133,26 +146,36 @@ HOME PAGE: DYNAMIC ORBITING SKILLS (UPDATES EVERY 5 SECONDS)
 
     const statusLabel = document.getElementById("orbit-status-text");
 
-    // Collect skills from shared PORTFOLIO_SKILLS (fallback to current DOM labels)
+    if (_orbitInterval) {
+        clearInterval(_orbitInterval);
+        _orbitInterval = null;
+    }
+    if (_orbitRaf) {
+        cancelAnimationFrame(_orbitRaf);
+        _orbitRaf = null;
+    }
+
     let allSkills = [];
     if (Array.isArray(window.PORTFOLIO_SKILLS) && window.PORTFOLIO_SKILLS.length) {
         allSkills = window.PORTFOLIO_SKILLS.flatMap((cat) =>
-            cat.items.map((item) => item.short || item.name)
-        );
+            (cat.items || []).map((item) => item.short || item.name)
+        ).filter(Boolean);
     } else {
         allSkills = slots.map((el) => el.textContent.trim()).filter(Boolean);
     }
 
     if (!allSkills.length) return;
 
-    const batchSize = slots.length; // 6 slots
+    const batchSize = slots.length;
     let batchOffset = 0;
     let baseAngle = 0;
     let lastTimestamp = null;
-    let isHovered = false;
 
-    heroCard.addEventListener("mouseenter", () => { isHovered = true; });
-    heroCard.addEventListener("mouseleave", () => { isHovered = false; });
+    if (!_orbitBound) {
+        heroCard.addEventListener("mouseenter", () => { _orbitIsHovered = true; });
+        heroCard.addEventListener("mouseleave", () => { _orbitIsHovered = false; });
+        _orbitBound = true;
+    }
 
     function getBatch(offset) {
         const result = [];
@@ -188,13 +211,12 @@ HOME PAGE: DYNAMIC ORBITING SKILLS (UPDATES EVERY 5 SECONDS)
         }
     }
 
-    // Smooth circular orbit motion keeping badge text horizontal
     function animateOrbit(timestamp) {
         if (lastTimestamp === null) lastTimestamp = timestamp;
         const delta = (timestamp - lastTimestamp) / 1000;
         lastTimestamp = timestamp;
 
-        const speed = isHovered ? 0.12 : 0.35; // radians per second
+        const speed = _orbitIsHovered ? 0.12 : 0.35;
         baseAngle += delta * speed;
 
         const radius = Math.max(106, heroCard.clientWidth * 0.42);
@@ -206,24 +228,34 @@ HOME PAGE: DYNAMIC ORBITING SKILLS (UPDATES EVERY 5 SECONDS)
             slot.style.transform = `translate(calc(-50% + ${x.toFixed(1)}px), calc(-50% + ${y.toFixed(1)}px)) scale(${scale})`;
         });
 
-        requestAnimationFrame(animateOrbit);
+        _orbitRaf = requestAnimationFrame(animateOrbit);
     }
 
     applyBatch(batchOffset, false);
-    requestAnimationFrame(animateOrbit);
+    _orbitRaf = requestAnimationFrame(animateOrbit);
 
-    // Dynamically rotate to next 6 skills every 5 seconds
-    setInterval(() => {
+    _orbitInterval = setInterval(() => {
         batchOffset = (batchOffset + batchSize) % allSkills.length;
         applyBatch(batchOffset, true);
     }, 5000);
-})();
+};
+
+window.initSkillOrbit();
 
 /*========================
 SKILLS PAGE: RENDER & FILTER
 =========================*/
 
-(function initSkillsPage() {
+function _escapeHtml(str) {
+    return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+window.initSkillsPage = function initSkillsPage() {
     const grid = document.getElementById("skills-grid");
     const filterContainer = document.getElementById("skills-filter");
     if (!grid || !Array.isArray(window.PORTFOLIO_SKILLS)) return;
@@ -233,10 +265,11 @@ SKILLS PAGE: RENDER & FILTER
 
     function renderFilters() {
         if (!filterContainer) return;
+        const total = categories.reduce((acc, c) => acc + (c.items?.length || 0), 0);
         const buttons = [
-            `<button type="button" class="filter-tab active" data-filter="all">All (${categories.reduce((acc, c) => acc + c.items.length, 0)})</button>`,
+            `<button type="button" class="filter-tab active" data-filter="all">All (${total})</button>`,
             ...categories.map(
-                (cat) => `<button type="button" class="filter-tab" data-filter="${cat.id}">${cat.title}</button>`
+                (cat) => `<button type="button" class="filter-tab" data-filter="${_escapeHtml(cat.id)}">${_escapeHtml(cat.title)}</button>`
             )
         ];
         filterContainer.innerHTML = buttons.join("");
@@ -259,25 +292,25 @@ SKILLS PAGE: RENDER & FILTER
         grid.innerHTML = list
             .map(
                 (cat) => `
-                <article class="skill-card" style="--skill-accent: ${cat.accent};">
+                <article class="skill-card" style="--skill-accent: ${_escapeHtml(cat.accent || "#3b82f6")};">
                     <div class="skill-card-head">
                         <div class="skill-card-title">
                             <div class="skill-icon">
-                                <i class="${cat.icon}"></i>
+                                <i class="${_escapeHtml(cat.icon || "ri-code-line")}"></i>
                             </div>
-                            <h3>${cat.title}</h3>
+                            <h3>${_escapeHtml(cat.title)}</h3>
                         </div>
-                        <span class="skill-count">${cat.items.length} Skills</span>
+                        <span class="skill-count">${(cat.items || []).length} Skills</span>
                     </div>
-                    <p class="skill-summary">${cat.summary}</p>
+                    <p class="skill-summary">${_escapeHtml(cat.summary || "")}</p>
                     <div class="skill-tags">
-                        ${cat.items
+                        ${(cat.items || [])
                             .map(
                                 (item) => `
                                 <div class="skill-pill">
-                                    <i class="${item.icon}"></i>
-                                    <strong>${item.name}</strong>
-                                    ${item.tag ? `<span>${item.tag}</span>` : ""}
+                                    <i class="${_escapeHtml(item.icon || "ri-checkbox-blank-circle-line")}"></i>
+                                    <strong>${_escapeHtml(item.name)}</strong>
+                                    ${item.tag ? `<span>${_escapeHtml(item.tag)}</span>` : ""}
                                 </div>`
                             )
                             .join("")}
@@ -289,39 +322,44 @@ SKILLS PAGE: RENDER & FILTER
 
     renderFilters();
     renderCards();
-})();
+};
+
+window.initSkillsPage();
 
 /*========================
 ACHIEVEMENTS PAGE: CATEGORY FILTER
 =========================*/
 
-(function initAchievementsFilter() {
+let _achFilterBound = false;
+
+window.initAchievementsFilter = function initAchievementsFilter() {
     const filterBar = document.getElementById("achievements-filter");
-    const cards = document.querySelectorAll(".ach-card[data-category]");
-    if (!filterBar || !cards.length) return;
+    if (!filterBar || _achFilterBound) return;
+    _achFilterBound = true;
 
-    filterBar.querySelectorAll(".filter-tab").forEach((btn) => {
-        btn.addEventListener("click", () => {
-            filterBar.querySelectorAll(".filter-tab").forEach((b) => b.classList.remove("active"));
-            btn.classList.add("active");
-            const category = btn.dataset.filter || "all";
+    filterBar.addEventListener("click", (e) => {
+        const btn = e.target.closest(".filter-tab");
+        if (!btn) return;
+        filterBar.querySelectorAll(".filter-tab").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const category = btn.dataset.filter || "all";
 
-            cards.forEach((card) => {
-                const match = category === "all" || card.dataset.category === category;
-                card.style.display = match ? "flex" : "none";
-            });
+        document.querySelectorAll(".ach-card[data-category]").forEach((card) => {
+            const match = category === "all" || card.dataset.category === category;
+            card.style.display = match ? "flex" : "none";
         });
     });
-})();
+};
+
+window.initAchievementsFilter();
 
 /*========================
-CERTIFICATE & ACHIEVEMENT LIGHTBOX MODAL
+CERTIFICATE & ACHIEVEMENT LIGHTBOX MODAL (Delegated - works with dynamic content)
 =========================*/
 
-(function initCertModal() {
-    const triggers = document.querySelectorAll("[data-modal-img]");
-    if (!triggers.length) return;
+let _modalBound = false;
 
+window.initCertModal = function initCertModal() {
     let modal = document.getElementById("cert-modal");
     if (!modal) {
         modal = document.createElement("div");
@@ -353,6 +391,9 @@ CERTIFICATE & ACHIEVEMENT LIGHTBOX MODAL
         document.body.appendChild(modal);
     }
 
+    if (_modalBound) return;
+    _modalBound = true;
+
     const titleEl = modal.querySelector("#cert-modal-title");
     const imgEl = modal.querySelector("#cert-modal-img");
     const pdfBtn = modal.querySelector("#cert-modal-pdf");
@@ -364,35 +405,36 @@ CERTIFICATE & ACHIEVEMENT LIGHTBOX MODAL
         document.body.style.overflow = "";
     }
 
-    triggers.forEach((trigger) => {
-        trigger.addEventListener("click", (e) => {
-            e.preventDefault();
-            const img = trigger.dataset.modalImg || "";
-            const title = trigger.dataset.modalTitle || "Certificate Preview";
-            const pdf = trigger.dataset.modalPdf || "";
-            const verify = trigger.dataset.modalVerify || "";
+    document.addEventListener("click", (e) => {
+        const trigger = e.target.closest("[data-modal-img]");
+        if (!trigger) return;
+        e.preventDefault();
 
-            titleEl.textContent = title;
-            imgEl.src = img;
-            imgEl.alt = title;
+        const img = trigger.dataset.modalImg || "";
+        const title = trigger.dataset.modalTitle || "Certificate Preview";
+        const pdf = trigger.dataset.modalPdf || "";
+        const verify = trigger.dataset.modalVerify || "";
 
-            if (pdf) {
-                pdfBtn.href = pdf;
-                pdfBtn.style.display = "inline-flex";
-            } else {
-                pdfBtn.style.display = "none";
-            }
+        titleEl.textContent = title;
+        imgEl.src = img;
+        imgEl.alt = title;
 
-            if (verify) {
-                verifyBtn.href = verify;
-                verifyBtn.style.display = "inline-flex";
-            } else {
-                verifyBtn.style.display = "none";
-            }
+        if (pdf) {
+            pdfBtn.href = pdf;
+            pdfBtn.style.display = "inline-flex";
+        } else {
+            pdfBtn.style.display = "none";
+        }
 
-            modal.classList.add("open");
-            document.body.style.overflow = "hidden";
-        });
+        if (verify) {
+            verifyBtn.href = verify;
+            verifyBtn.style.display = "inline-flex";
+        } else {
+            verifyBtn.style.display = "none";
+        }
+
+        modal.classList.add("open");
+        document.body.style.overflow = "hidden";
     });
 
     closeBtn?.addEventListener("click", closeModal);
@@ -404,22 +446,26 @@ CERTIFICATE & ACHIEVEMENT LIGHTBOX MODAL
             closeModal();
         }
     });
-})();
+};
+
+window.initCertModal();
 
 /*========================
-COPY EMAIL HELPER
+COPY EMAIL HELPER (Delegated)
 =========================*/
 
-(function initCopyEmail() {
-    const copyButtons = document.querySelectorAll("[data-copy-email]");
-    if (!copyButtons.length) return;
+let _copyEmailBound = false;
 
+window.initCopyEmail = function initCopyEmail() {
     let toast = document.querySelector(".copy-toast");
     if (!toast) {
         toast = document.createElement("div");
         toast.className = "copy-toast";
         document.body.appendChild(toast);
     }
+
+    if (_copyEmailBound) return;
+    _copyEmailBound = true;
 
     let timer = null;
     function showToast(msg) {
@@ -429,15 +475,17 @@ COPY EMAIL HELPER
         timer = setTimeout(() => toast.classList.remove("show"), 2200);
     }
 
-    copyButtons.forEach((btn) => {
-        btn.addEventListener("click", async () => {
-            const email = btn.dataset.copyEmail || "katuriviveksai@gmail.com";
-            try {
-                await navigator.clipboard.writeText(email);
-                showToast(`Copied ${email}`);
-            } catch {
-                showToast(email);
-            }
-        });
+    document.addEventListener("click", async (e) => {
+        const btn = e.target.closest("[data-copy-email]");
+        if (!btn) return;
+        const email = btn.dataset.copyEmail || "katuriviveksai@gmail.com";
+        try {
+            await navigator.clipboard.writeText(email);
+            showToast(`Copied ${email}`);
+        } catch {
+            showToast(email);
+        }
     });
-})();
+};
+
+window.initCopyEmail();

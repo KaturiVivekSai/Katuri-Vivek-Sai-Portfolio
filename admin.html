@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+
+<title>Admin Panel | Vivek Sai Katuri</title>
+
+<link rel="icon" type="image/x-icon" href="assets/icons/favicon.ico?v=4">
+<link rel="shortcut icon" type="image/x-icon" href="assets/icons/favicon.ico?v=4">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/icons/favicon-32x32.png?v=4">
+<link rel="apple-touch-icon" sizes="180x180" href="assets/icons/apple-touch-icon.png?v=4">
+
+<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/admin.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/remixicon@4.4.0/fonts/remixicon.css">
+</head>
+
+<body class="admin-body">
+
+<div class="bg-grid"></div>
+<div class="bg-fog"></div>
+<div class="gradient gradient1"></div>
+<div class="gradient gradient2"></div>
+
+<!-- LOGIN VIEW -->
+<div id="admin-login-view" class="admin-login-wrap">
+    <div class="admin-login-card">
+        <div class="admin-brand-row">
+            <a href="index.html" class="logo"><span>V</span>S</a>
+            <span class="admin-badge"><i class="ri-shield-keyhole-line"></i> Admin Access</span>
+        </div>
+
+        <h1>Portfolio Admin</h1>
+        <p class="muted">
+            Sign in with your Supabase admin account to edit portfolio content, upload images/PDFs, and manage your password.
+        </p>
+
+        <div id="login-config-warning" class="admin-alert warn hidden">
+            <strong>Supabase not connected yet.</strong><br>
+            Add your Project URL &amp; Publishable Key in <code>js/supabase-config.js</code>, run <code>supabase/schema.sql</code>, and create your admin user in Supabase Auth to enable live cloud editing.
+        </div>
+
+        <div id="login-error" class="admin-alert error hidden"></div>
+
+        <form id="admin-login-form" autocomplete="on">
+            <div class="a-field">
+                <label for="login-email">Admin Email</label>
+                <input id="login-email" type="email" class="a-input" placeholder="katuriviveksai@gmail.com" required>
+            </div>
+
+            <div class="a-field">
+                <label for="login-password">Password</label>
+                <input id="login-password" type="password" class="a-input" placeholder="Enter your admin password" required>
+            </div>
+
+            <button type="submit" id="login-submit-btn" class="a-btn a-btn-primary a-btn-block">
+                <i class="ri-login-box-line"></i> Sign In
+            </button>
+        </form>
+
+        <div style="margin-top:20px;text-align:center;">
+            <a href="index.html" class="a-btn a-btn-secondary a-btn-sm">
+                <i class="ri-arrow-left-line"></i> Back to Portfolio
+            </a>
+        </div>
+    </div>
+</div>
+
+<!-- DASHBOARD VIEW -->
+<div id="admin-dashboard-view" class="admin-shell hidden">
+    <aside class="admin-sidebar">
+        <div class="admin-sidebar-head">
+            <a href="index.html" class="logo"><span>V</span>S</a>
+            <span class="admin-badge"><i class="ri-lock-2-line"></i> CMS</span>
+        </div>
+
+        <nav class="admin-nav" id="admin-nav">
+            <button type="button" data-tab="overview" class="active"><i class="ri-dashboard-line"></i> Overview &amp; Sync</button>
+            <button type="button" data-tab="site"><i class="ri-settings-3-line"></i> Site &amp; Resume</button>
+            <button type="button" data-tab="home"><i class="ri-home-4-line"></i> Home Page</button>
+            <button type="button" data-tab="about"><i class="ri-user-3-line"></i> About Page</button>
+            <button type="button" data-tab="experience"><i class="ri-briefcase-line"></i> Experience</button>
+            <button type="button" data-tab="skills"><i class="ri-code-s-slash-line"></i> Skills</button>
+            <button type="button" data-tab="projects"><i class="ri-folder-3-line"></i> Projects</button>
+            <button type="button" data-tab="education"><i class="ri-graduation-cap-line"></i> Education</button>
+            <button type="button" data-tab="achievements"><i class="ri-trophy-line"></i> Achievements</button>
+            <button type="button" data-tab="certifications"><i class="ri-award-line"></i> Certifications</button>
+            <button type="button" data-tab="contact"><i class="ri-mail-line"></i> Contact Page</button>
+            <button type="button" data-tab="security"><i class="ri-key-2-line"></i> Password &amp; Security</button>
+        </nav>
+
+        <div class="admin-sidebar-footer">
+            <div class="admin-user-email" id="admin-user-email"></div>
+            <a href="index.html" target="_blank" rel="noopener noreferrer" class="a-btn a-btn-secondary a-btn-sm">
+                <i class="ri-external-link-line"></i> View Live Site
+            </a>
+            <button type="button" id="admin-logout-btn" class="a-btn a-btn-danger a-btn-sm">
+                <i class="ri-logout-box-r-line"></i> Sign Out
+            </button>
+        </div>
+    </aside>
+
+    <main class="admin-main">
+        <div class="admin-topbar">
+            <div>
+                <h1 id="admin-tab-title">Overview &amp; Sync</h1>
+                <p id="admin-tab-subtitle">Manage all portfolio content, images, and PDFs stored in Supabase.</p>
+            </div>
+            <div class="admin-topbar-actions">
+                <button type="button" id="admin-save-section-btn" class="a-btn a-btn-primary hidden">
+                    <i class="ri-save-3-line"></i> Save &amp; Publish Section
+                </button>
+            </div>
+        </div>
+
+        <div id="admin-content-area"></div>
+    </main>
+</div>
+
+<div id="admin-toast" class="admin-toast" role="status" aria-live="polite"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="js/supabase-config.js"></script>
+<script src="js/default-data.js"></script>
+<script src="js/admin.js"></script>
+</body>
+</html>
