@@ -1,13 +1,14 @@
 /*==========================================================
-PORTFOLIO DYNAMIC LOADER (Supabase + Fallback Defaults)
-Fetches all sections from Supabase Postgres `portfolio_content`,
-merges cleanly over `window.PORTFOLIO_DEFAULTS`, and renders
-whichever page is currently open.
+PORTFOLIO DYNAMIC LOADER (Supabase-First, Zero Stale Flash)
+Always renders fresh live data from Supabase with no flash
+of old hardcoded HTML or old images.
+Falls back to `window.PORTFOLIO_DEFAULTS` only if offline
+or if a section row is missing in Supabase.
 ==========================================================*/
 
 (function () {
-    const CACHE_KEY = "vsk_portfolio_cache_v1";
-    const CACHE_TTL_MS = 30 * 1000; // 30s cache for instant page-to-page navigation
+    const CACHE_KEY = "vsk_portfolio_cache_v2";
+    const CACHE_TTL_MS = 20 * 1000;
 
     function esc(str) {
         return String(str ?? "")
@@ -18,7 +19,6 @@ whichever page is currently open.
             .replace(/'/g, "&#39;");
     }
 
-    // Safe bold markdown (**text**) after escaping HTML
     function richText(str) {
         return esc(str).replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
     }
@@ -71,7 +71,18 @@ whichever page is currently open.
         return JSON.parse(JSON.stringify(obj));
     }
 
+    function isPageReload() {
+        try {
+            const nav = performance.getEntriesByType?.("navigation")?.[0];
+            if (nav) return nav.type === "reload";
+            return performance.navigation?.type === 1;
+        } catch {
+            return false;
+        }
+    }
+
     function readCache() {
+        if (isPageReload()) return null;
         try {
             const raw = sessionStorage.getItem(CACHE_KEY);
             if (!raw) return null;
@@ -86,17 +97,14 @@ whichever page is currently open.
     function writeCache(data) {
         try {
             sessionStorage.setItem(CACHE_KEY, JSON.stringify({ ts: Date.now(), data }));
-        } catch {
-            // ignore storage errors
-        }
+        } catch {}
     }
 
     window.clearPortfolioCache = function () {
         try {
             sessionStorage.removeItem(CACHE_KEY);
-        } catch {
-            // ignore
-        }
+            sessionStorage.removeItem("vsk_portfolio_cache_v1");
+        } catch {}
     };
 
     function mergeData(defaults, remoteMap) {
@@ -123,7 +131,6 @@ whichever page is currently open.
         const head = document.head || document.getElementsByTagName("head")[0];
         if (!head) return;
 
-        // Detect image type if obvious
         let typeAttr = "image/png";
         if (/\.ico(\?|$)/i.test(href)) typeAttr = "image/x-icon";
         else if (/\.svg(\?|$)/i.test(href)) typeAttr = "image/svg+xml";
@@ -154,17 +161,14 @@ whichever page is currently open.
     function applyGlobalChrome(data) {
         const site = data.site || {};
 
-        // Dynamic favicon / browser title-bar logo
         if (site.faviconUrl) {
             applyFavicon(site.faviconUrl);
         }
 
-        // Header logo brand
         document.querySelectorAll("header .logo").forEach((el) => {
             el.innerHTML = `<span>${esc(site.brandPrefix || "V")}</span>${esc(site.brandSuffix || "S")}`;
         });
 
-        // All resume buttons across header, hero, about, CTA
         const resumeHref = safeUrl(site.resumeUrl);
         if (resumeHref) {
             document.querySelectorAll("a.resume-btn, a[download]").forEach((a) => {
@@ -172,7 +176,6 @@ whichever page is currently open.
             });
         }
 
-        // Footer
         const footerBrand = document.querySelector("footer .footer-brand h3");
         if (footerBrand && site.name) footerBrand.textContent = site.name;
 
@@ -197,7 +200,6 @@ whichever page is currently open.
         const site = data.site || {};
         const projects = Array.isArray(data.projects) ? data.projects : [];
 
-        // Hero left
         const tag = document.querySelector(".hero-left .tag");
         if (tag && home.tag) tag.textContent = home.tag;
 
@@ -213,7 +215,6 @@ whichever page is currently open.
             window.setTypingWords(home.typingWords);
         }
 
-        // Hero socials
         const gh = document.querySelector('.hero-left .social-links a[aria-label="GitHub"]');
         if (gh && site.githubUrl) gh.href = safeUrl(site.githubUrl);
         const li = document.querySelector('.hero-left .social-links a[aria-label="LinkedIn"]');
@@ -224,7 +225,6 @@ whichever page is currently open.
             if (gmail) em.href = safeUrl(gmail);
         }
 
-        // Featured projects
         const featTag = document.querySelector(".featured .section-header p");
         if (featTag && home.featuredTag) featTag.textContent = home.featuredTag;
         const featH2 = document.querySelector(".featured .section-header h2");
@@ -235,9 +235,7 @@ whichever page is currently open.
             const slugs = Array.isArray(home.featuredSlugs) && home.featuredSlugs.length
                 ? home.featuredSlugs
                 : projects.slice(0, 3).map((p) => p.slug);
-            let featured = slugs
-                .map((s) => projects.find((p) => p.slug === s))
-                .filter(Boolean);
+            let featured = slugs.map((s) => projects.find((p) => p.slug === s)).filter(Boolean);
             if (!featured.length) featured = projects.slice(0, 3);
 
             featGrid.innerHTML = featured
@@ -253,7 +251,6 @@ whichever page is currently open.
                 .join("");
         }
 
-        // Tech stack preview
         const stackTag = document.querySelector(".skills-preview .section-header p");
         if (stackTag && home.techStackTag) stackTag.textContent = home.techStackTag;
         const stackH2 = document.querySelector(".skills-preview .section-header h2");
@@ -264,7 +261,6 @@ whichever page is currently open.
             stackGrid.innerHTML = home.techStack.map((t) => `<div class="show">${esc(t)}</div>`).join("");
         }
 
-        // Highlights stats
         const statsH2 = document.querySelector(".achievement .achievement-card h2");
         if (statsH2 && home.statsHeading) statsH2.textContent = home.statsHeading;
         const statsGrid = document.querySelector(".achievement .stats");
@@ -280,13 +276,11 @@ whichever page is currently open.
                 .join("");
         }
 
-        // CTA
         const ctaH2 = document.querySelector(".cta h2");
         if (ctaH2 && home.ctaHeading) ctaH2.textContent = home.ctaHeading;
         const ctaP = document.querySelector(".cta p");
         if (ctaP && home.ctaSubtitle) ctaP.textContent = home.ctaSubtitle;
 
-        // Refresh skill orbit with latest skills
         if (typeof window.initSkillOrbit === "function") window.initSkillOrbit();
     }
 
@@ -645,7 +639,6 @@ whichever page is currently open.
             })
             .join("");
 
-        // Re-apply active filter if user already clicked one
         const activeBtn = document.querySelector("#achievements-filter .filter-tab.active");
         if (activeBtn && activeBtn.dataset.filter && activeBtn.dataset.filter !== "all") {
             activeBtn.click();
@@ -801,37 +794,21 @@ whichever page is currently open.
 
         const page = document.body.dataset.page || "";
         switch (page) {
-            case "home":
-                renderHome(data);
-                break;
-            case "about":
-                renderAbout(data);
-                break;
-            case "experience":
-                renderExperience(data);
-                break;
-            case "skills":
-                renderSkills();
-                break;
-            case "projects":
-                renderProjects(data);
-                break;
-            case "project-detail":
-                renderProjectDetail(data);
-                break;
-            case "education":
-                renderEducation(data);
-                break;
-            case "achievements":
-                renderAchievements(data);
-                break;
-            case "certifications":
-                renderCertifications(data);
-                break;
-            case "contact":
-                renderContact(data);
-                break;
+            case "home": renderHome(data); break;
+            case "about": renderAbout(data); break;
+            case "experience": renderExperience(data); break;
+            case "skills": renderSkills(); break;
+            case "projects": renderProjects(data); break;
+            case "project-detail": renderProjectDetail(data); break;
+            case "education": renderEducation(data); break;
+            case "achievements": renderAchievements(data); break;
+            case "certifications": renderCertifications(data); break;
+            case "contact": renderContact(data); break;
         }
+    }
+
+    function revealPage() {
+        document.documentElement.classList.remove("cms-loading");
     }
 
     async function loadFromSupabase() {
@@ -851,19 +828,53 @@ whichever page is currently open.
         return map;
     }
 
-    // Immediate render from cache (or defaults) for zero-flash UX
+    // Check fresh session cache only on non-reload navigation
     const cached = readCache();
-    const initialData = mergeData(window.PORTFOLIO_DEFAULTS, cached);
-    renderPage(initialData);
+    if (cached && Object.keys(cached).length > 0) {
+        renderPage(mergeData(window.PORTFOLIO_DEFAULTS, cached));
+        revealPage();
+        // Refresh silently in background without flashing
+        if (window.isSupabaseConfigured && window.isSupabaseConfigured()) {
+            loadFromSupabase().then((remoteMap) => {
+                if (remoteMap && Object.keys(remoteMap).length > 0) {
+                    writeCache(remoteMap);
+                    if (JSON.stringify(remoteMap) !== JSON.stringify(cached)) {
+                        renderPage(mergeData(window.PORTFOLIO_DEFAULTS, remoteMap));
+                    }
+                }
+            });
+        }
+        return;
+    }
 
-    // Background refresh from Supabase if configured
+    // On fresh load / page reload: wait for Supabase BEFORE revealing <main>
+    // so old hardcoded HTML / old images NEVER flash before live data!
     if (window.isSupabaseConfigured && window.isSupabaseConfigured()) {
-        loadFromSupabase().then((remoteMap) => {
-            if (remoteMap && Object.keys(remoteMap).length > 0) {
-                writeCache(remoteMap);
-                const merged = mergeData(window.PORTFOLIO_DEFAULTS, remoteMap);
-                renderPage(merged);
+        const fallbackTimer = setTimeout(() => {
+            if (document.documentElement.classList.contains("cms-loading")) {
+                renderPage(mergeData(window.PORTFOLIO_DEFAULTS, null));
+                revealPage();
             }
-        });
+        }, 2500);
+
+        loadFromSupabase()
+            .then((remoteMap) => {
+                clearTimeout(fallbackTimer);
+                if (remoteMap && Object.keys(remoteMap).length > 0) {
+                    writeCache(remoteMap);
+                    renderPage(mergeData(window.PORTFOLIO_DEFAULTS, remoteMap));
+                } else {
+                    renderPage(mergeData(window.PORTFOLIO_DEFAULTS, null));
+                }
+                revealPage();
+            })
+            .catch(() => {
+                clearTimeout(fallbackTimer);
+                renderPage(mergeData(window.PORTFOLIO_DEFAULTS, null));
+                revealPage();
+            });
+    } else {
+        renderPage(mergeData(window.PORTFOLIO_DEFAULTS, null));
+        revealPage();
     }
 })();
