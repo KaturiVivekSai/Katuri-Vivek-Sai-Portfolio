@@ -32,6 +32,7 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
         achievements: ["Achievements", "Hackathon wins, honors, and optional prize certificates."],
         certifications: ["Certifications", "Provider logos are assigned automatically from the issuer or title."],
         contact: ["Contact Page", "Email, phone, social links, and location."],
+        media: ["Files & Storage", "Browse, copy links, or delete uploaded images & PDFs in Supabase Storage."],
         security: ["Password & Security", "Change your Supabase Admin password across all devices."]
     };
 
@@ -42,6 +43,9 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
     let syncedSections = new Set();
     let dirtySections = new Set();
     let expandedKeys = new Set(); // tracks open accordion card keys like "certifications:0"
+    let mediaFiles = [];
+    let mediaLoading = false;
+    const STORAGE_FOLDERS = ["", "branding", "profile", "resume", "experience", "projects", "achievements", "certifications", "uploads"];
 
     const loginView = document.getElementById("admin-login-view");
     const dashView = document.getElementById("admin-dashboard-view");
@@ -266,6 +270,10 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
                     <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-upload-target="${esc(path)}" data-upload-folder="${esc(folder)}" data-upload-accept="${esc(accept)}">
                         <i class="ri-upload-cloud-2-line"></i> Upload
                     </button>
+                    ${val ? `
+                    <button type="button" class="a-btn a-btn-danger a-btn-sm" title="Remove file" data-clear-file="${esc(path)}">
+                        <i class="ri-delete-bin-line"></i> Remove
+                    </button>` : ""}
                 </div>
                 ${previewHtml}
                 ${opts.hint ? `<small>${opts.hint}</small>` : ""}
@@ -379,6 +387,65 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
         updateUnsavedUI();
     }
 
+    function extractStoragePath(publicUrl) {
+        const bucket = window.SUPABASE_CONFIG?.storageBucket || "portfolio-assets";
+        const marker = `/storage/v1/object/public/${bucket}/`;
+        const idx = String(publicUrl || "").indexOf(marker);
+        if (idx === -1) return null;
+        return decodeURIComponent(String(publicUrl).slice(idx + marker.length).split("?")[0]);
+    }
+
+    async function deleteStoragePath(storagePath) {
+        const bucket = window.SUPABASE_CONFIG?.storageBucket || "portfolio-assets";
+        const { error } = await sb.storage.from(bucket).remove([storagePath]);
+        if (error) throw error;
+    }
+
+    async function listAllStorageFiles() {
+        const bucket = window.SUPABASE_CONFIG?.storageBucket || "portfolio-assets";
+        const all = [];
+        for (const folder of STORAGE_FOLDERS) {
+            const { data, error } = await sb.storage.from(bucket).list(folder, {
+                limit: 100,
+                sortBy: { column: "created_at", order: "desc" }
+            });
+            if (error || !Array.isArray(data)) continue;
+            data.forEach((entry) => {
+                // Skip virtual folder placeholders
+                if (!entry || !entry.name || entry.id === null) return;
+                const fullPath = folder ? `${folder}/${entry.name}` : entry.name;
+                const { data: pub } = sb.storage.from(bucket).getPublicUrl(fullPath);
+                all.push({
+                    name: entry.name,
+                    folder: folder || "root",
+                    path: fullPath,
+                    url: pub?.publicUrl || "",
+                    size: entry.metadata?.size || 0,
+                    mimetype: entry.metadata?.mimetype || "",
+                    createdAt: entry.created_at || ""
+                });
+            });
+        }
+        return all;
+    }
+
+    function formatBytes(bytes) {
+        if (!bytes) return "—";
+        if (bytes < 1024) return `${bytes} B`;
+        if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+        return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+    }
+
+    async function deleteSectionFromDb(section) {
+        const table = window.SUPABASE_CONFIG?.contentTable || "portfolio_content";
+        const { error } = await sb.from(table).delete().eq("section", section);
+        if (error) throw error;
+        syncedSections.delete(section);
+        dirtySections.delete(section);
+        state[section] = deepClone(window.PORTFOLIO_DEFAULTS?.[section] ?? {});
+        clearPortfolioCache();
+    }
+
     async function uploadFileToSupabase(file, folder) {
         const bucket = window.SUPABASE_CONFIG?.storageBucket || "portfolio-assets";
         const ext = (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
@@ -427,13 +494,40 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
                     <button type="button" class="a-btn a-btn-secondary" id="btn-import-json"><i class="ri-file-upload-line"></i> Import JSON Backup</button>
                     <button type="button" class="a-btn a-btn-danger" id="btn-reset-defaults"><i class="ri-refresh-line"></i> Reset Draft</button>
                 </div>
+            </div>
+
+            <div class="a-panel">
+                <div class="a-panel-head"><h2>Database Sections (<code>portfolio_content</code>)</h2></div>
+                <table class="a-table">
+                    <thead>
+                        <tr>
+                            <th>Section</th>
+                            <th>Status</th>
+                            <th style="text-align:right;">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${SECTIONS.map((sec) => {
+                            const live = syncedSections.has(sec);
+                            return `
+                                <tr>
+                                    <td style="font-weight:600;color:#f1f5f9;">${esc(sec)}</td>
+                                    <td><span class="a-status-pill ${live ? "live" : "local"}">${live ? "● Live in Supabase" : "○ Not in DB"}</span></td>
+                                    <td style="text-align:right;">
+                                        <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-jump-tab="${esc(sec)}"><i class="ri-edit-line"></i> Edit</button>
+                                        ${live ? `<button type="button" class="a-btn a-btn-danger a-btn-sm" data-delete-db-section="${esc(sec)}"><i class="ri-delete-bin-line"></i> Delete</button>` : ""}
+                                    </td>
+                                </tr>`;
+                        }).join("")}
+                    </tbody>
+                </table>
             </div>`;
     }
 
     function renderSite() {
         return `
             <div class="a-panel">
-                <div class="a-panel-head"><h2>Brand &amp; Resume</h2></div>
+                <div class="a-panel-head"><h2>Brand, Favicon &amp; Resume</h2></div>
                 <div class="a-grid-3">
                     ${inputField("Full Name", "site.name")}
                     ${inputField("Logo First Part", "site.brandPrefix")}
@@ -443,6 +537,17 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
                     ${inputField("Role / Title", "site.role")}
                     ${inputField("Location", "site.location")}
                 </div>
+                ${uploadField("Favicon / Title-Bar Logo (Updates tab icon across all pages)", "site.faviconUrl", {
+                    accept: "image/*",
+                    folder: "branding",
+                    hint: "Tip: Use a square PNG/ICO/SVG logo. Hard-refresh (Ctrl+Shift+R) if your browser caches the old tab icon."
+                })}
+                ${state.about?.avatarUrl && state.about.avatarUrl !== state.site?.faviconUrl ? `
+                    <div style="margin:-6px 0 16px;">
+                        <button type="button" class="a-btn a-btn-secondary a-btn-sm" id="btn-use-avatar-as-favicon">
+                            <i class="ri-image-add-line"></i> Use My Uploaded About Avatar as Favicon
+                        </button>
+                    </div>` : ""}
                 ${uploadField("Resume PDF (Updates all Resume buttons)", "site.resumeUrl", { accept: "application/pdf", folder: "resume" })}
             </div>
 
@@ -851,6 +956,44 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
             </div>`;
     }
 
+    function renderMedia() {
+        if (mediaLoading) {
+            return `<div class="a-panel"><p style="color:var(--muted);">Loading files from Supabase Storage…</p></div>`;
+        }
+        return `
+            <div class="a-panel">
+                <div class="a-panel-head">
+                    <h2>Supabase Storage Files (${mediaFiles.length})</h2>
+                    <button type="button" class="a-btn a-btn-secondary a-btn-sm" id="btn-refresh-media">
+                        <i class="ri-refresh-line"></i> Refresh
+                    </button>
+                </div>
+                <span class="a-tip"><i class="ri-information-line"></i> Bucket: <code>${esc(window.SUPABASE_CONFIG?.storageBucket || "portfolio-assets")}</code> — delete any old or unused images &amp; PDFs permanently.</span>
+                ${mediaFiles.length === 0
+                    ? `<p style="color:var(--muted);font-size:14px;">No files uploaded in Supabase Storage yet.</p>`
+                    : `<div class="a-media-grid">
+                        ${mediaFiles.map((f) => {
+                            const isImg = /^image\//i.test(f.mimetype) || /\.(png|jpe?g|webp|gif|svg|ico)$/i.test(f.name);
+                            return `
+                                <div class="a-media-card">
+                                    <div class="a-media-preview">
+                                        ${isImg ? `<img src="${esc(f.url)}" alt="${esc(f.name)}" loading="lazy">` : `<i class="ri-file-pdf-2-line"></i>`}
+                                    </div>
+                                    <div class="a-media-info">
+                                        <div class="a-media-name">${esc(f.name)}</div>
+                                        <div class="a-media-meta">${esc(f.folder)} · ${esc(formatBytes(f.size))}</div>
+                                    </div>
+                                    <div class="a-media-actions">
+                                        <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-copy-url="${esc(f.url)}" title="Copy public URL"><i class="ri-file-copy-line"></i></button>
+                                        <a href="${esc(f.url)}" target="_blank" rel="noopener noreferrer" class="a-btn a-btn-secondary a-btn-sm" title="Open file"><i class="ri-external-link-line"></i></a>
+                                        <button type="button" class="a-btn a-btn-danger a-btn-sm" data-delete-storage-file="${esc(f.path)}" title="Delete permanently"><i class="ri-delete-bin-line"></i> Delete</button>
+                                    </div>
+                                </div>`;
+                        }).join("")}
+                       </div>`}
+            </div>`;
+    }
+
     function renderSecurity() {
         return `
             <div class="a-panel" style="max-width:520px;">
@@ -988,10 +1131,24 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
             achievements: renderAchievements,
             certifications: renderCertifications,
             contact: renderContact,
+            media: renderMedia,
             security: renderSecurity
         };
         contentArea.innerHTML = (map[activeTab] || renderOverview)();
         bindOverviewOrSecurity();
+    }
+
+    async function loadMediaTab() {
+        mediaLoading = true;
+        renderActiveTab();
+        try {
+            mediaFiles = await listAllStorageFiles();
+        } catch (err) {
+            toast(`Could not list storage files: ${err.message}`, true);
+        } finally {
+            mediaLoading = false;
+            if (activeTab === "media") renderActiveTab();
+        }
     }
 
     function bindOverviewOrSecurity() {
@@ -1048,6 +1205,16 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
             toast("Draft reset.");
             renderActiveTab();
         });
+
+        document.getElementById("btn-use-avatar-as-favicon")?.addEventListener("click", () => {
+            if (!state.about?.avatarUrl) return;
+            state.site.faviconUrl = state.about.avatarUrl;
+            markDirty("site");
+            toast("Favicon set from About Avatar! Click 'Save & Publish Section'.");
+            renderActiveTab();
+        });
+
+        document.getElementById("btn-refresh-media")?.addEventListener("click", loadMediaTab);
 
         document.getElementById("change-password-form")?.addEventListener("submit", async (e) => {
             e.preventDefault();
@@ -1237,6 +1404,84 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
             return;
         }
 
+        const clearFileBtn = e.target.closest("[data-clear-file]");
+        if (clearFileBtn) {
+            const targetPath = clearFileBtn.dataset.clearFile;
+            const currentUrl = getByPath(state, targetPath) || "";
+            const storagePath = extractStoragePath(currentUrl);
+            if (!confirm(storagePath
+                ? "Remove this file from the field AND permanently delete it from Supabase Storage?"
+                : "Clear this file URL from the field?")) return;
+
+            (async () => {
+                try {
+                    if (storagePath) {
+                        await deleteStoragePath(storagePath);
+                    }
+                    setByPath(state, targetPath, "");
+                    markDirty(activeTab);
+                    toast(storagePath
+                        ? "Deleted from Supabase Storage! Click Save & Publish to update the page."
+                        : "File URL removed. Click Save & Publish to update.");
+                    renderActiveTab();
+                } catch (err) {
+                    toast(`Could not delete file: ${err.message}`, true);
+                }
+            })();
+            return;
+        }
+
+        const jumpBtn = e.target.closest("[data-jump-tab]");
+        if (jumpBtn) {
+            activeTab = jumpBtn.dataset.jumpTab;
+            renderActiveTab();
+            return;
+        }
+
+        const delSecBtn = e.target.closest("[data-delete-db-section]");
+        if (delSecBtn) {
+            const sec = delSecBtn.dataset.deleteDbSection;
+            if (!confirm(`Delete the "${sec}" row from Supabase database? The site will fall back to local defaults until you save or sync it again.`)) return;
+            (async () => {
+                try {
+                    await deleteSectionFromDb(sec);
+                    toast(`Deleted "${sec}" from Supabase.`);
+                    renderActiveTab();
+                } catch (err) {
+                    toast(`Delete failed: ${err.message}`, true);
+                }
+            })();
+            return;
+        }
+
+        const copyUrlBtn = e.target.closest("[data-copy-url]");
+        if (copyUrlBtn) {
+            navigator.clipboard?.writeText(copyUrlBtn.dataset.copyUrl).then(
+                () => toast("File URL copied!"),
+                () => toast("Copy failed.", true)
+            );
+            return;
+        }
+
+        const delStorageBtn = e.target.closest("[data-delete-storage-file]");
+        if (delStorageBtn) {
+            const path = delStorageBtn.dataset.deleteStorageFile;
+            if (!confirm(`Permanently delete "${path}" from Supabase Storage?`)) return;
+            delStorageBtn.disabled = true;
+            (async () => {
+                try {
+                    await deleteStoragePath(path);
+                    mediaFiles = mediaFiles.filter((f) => f.path !== path);
+                    toast("File permanently deleted from Supabase Storage.");
+                    renderActiveTab();
+                } catch (err) {
+                    toast(`Delete failed: ${err.message}`, true);
+                    delStorageBtn.disabled = false;
+                }
+            })();
+            return;
+        }
+
         // Accordion toggle (ignore clicks inside action buttons except chevron)
         const toggleEl = e.target.closest("[data-acc-toggle]");
         if (toggleEl && (!e.target.closest("[data-stop-toggle]") || e.target.closest(".a-chevron") || toggleEl.matches("button"))) {
@@ -1255,7 +1500,11 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
         const btn = e.target.closest("button[data-tab]");
         if (!btn) return;
         activeTab = btn.dataset.tab;
-        renderActiveTab();
+        if (activeTab === "media") {
+            loadMediaTab();
+        } else {
+            renderActiveTab();
+        }
     });
 
     saveBtn?.addEventListener("click", () => {

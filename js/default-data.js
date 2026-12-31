@@ -13,6 +13,7 @@ window.PORTFOLIO_DEFAULTS = {
         brandSuffix: "S",
         role: "Software Engineer · CSE (Data Science)",
         location: "Vijayawada, Andhra Pradesh, India",
+        faviconUrl: "assets/icons/favicon-32x32.png",
         resumeUrl: "assets/resume/Vivek_Sai_Katuri_Resume.pdf",
         githubUrl: "https://github.com/KaturiVivekSai",
         linkedinUrl: "https://www.linkedin.com/in/vivek-sai-katuri-3129bb2b1/",

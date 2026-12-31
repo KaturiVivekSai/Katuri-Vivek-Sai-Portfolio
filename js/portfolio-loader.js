@@ -117,8 +117,45 @@ whichever page is currently open.
         return out;
     }
 
+    function applyFavicon(url) {
+        const href = safeUrl(url);
+        if (!href) return;
+        const head = document.head || document.getElementsByTagName("head")[0];
+        if (!head) return;
+
+        // Detect image type if obvious
+        let typeAttr = "image/png";
+        if (/\.ico(\?|$)/i.test(href)) typeAttr = "image/x-icon";
+        else if (/\.svg(\?|$)/i.test(href)) typeAttr = "image/svg+xml";
+        else if (/\.webp(\?|$)/i.test(href)) typeAttr = "image/webp";
+        else if (/\.jpe?g(\?|$)/i.test(href)) typeAttr = "image/jpeg";
+
+        head.querySelectorAll('link[rel="icon"], link[rel="shortcut icon"], link[rel="apple-touch-icon"]').forEach((el) => el.remove());
+
+        const link = document.createElement("link");
+        link.rel = "icon";
+        link.type = typeAttr;
+        link.href = href;
+        head.appendChild(link);
+
+        const shortcut = document.createElement("link");
+        shortcut.rel = "shortcut icon";
+        shortcut.href = href;
+        head.appendChild(shortcut);
+
+        const apple = document.createElement("link");
+        apple.rel = "apple-touch-icon";
+        apple.href = href;
+        head.appendChild(apple);
+    }
+
     function applyGlobalChrome(data) {
         const site = data.site || {};
+
+        // Dynamic favicon / browser title-bar logo
+        if (site.faviconUrl) {
+            applyFavicon(site.faviconUrl);
+        }
 
         // Header logo brand
         document.querySelectorAll("header .logo").forEach((el) => {
