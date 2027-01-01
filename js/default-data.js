@@ -95,7 +95,7 @@ window.PORTFOLIO_DEFAULTS = {
             }
         ],
         "location": "Vijayawada, Andhra Pradesh, India",
-        "avatarUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/profile/1798713553752-screenshot-2026-12-31-160906.png",
+        "avatarUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/profile/1798793454066-image-a3fd4a71.png",
         "infoCards": [
             {
                 "icon": "ri-graduation-cap-line",
@@ -448,89 +448,67 @@ window.PORTFOLIO_DEFAULTS = {
             "title": "Developer Tools",
             "accent": "#ec4899",
             "summary": "Daily environment for version control, notebook experimentation, coding, and REST API testing."
+        },
+        {
+            "id": "cat-1798793169214",
+            "icon": "ri-stack-line",
+            "items": [],
+            "title": "",
+            "accent": "#3b82f6",
+            "summary": ""
         }
     ],
     "projects": [
         {
-            "icon": "ri-roadster-line",
-            "slug": "waymate",
+            "icon": "ri-robot-2-line",
+            "slug": "interview-pilot",
             "tech": [
-                "React",
-                "JavaScript",
+                "React.js",
+                "TypeScript",
+                "Vite",
+                "Tailwind CSS",
                 "Node.js",
-                "MongoDB",
-                "REST APIs",
-                "Postman"
+                "Express.js",
+                "Google Gemini AI",
+                "Firebase Authentication",
+                "Cloud Firestore and REST APIs."
             ],
-            "badge": "1st Prize · Full Stack Web App",
-            "title": "WayMate – Student Ride Sharing Platform",
-            "liveUrl": "https://way-mate-olive.vercel.app",
-            "problem": "Students living in PGs, hostels, and nearby college communities frequently face friction and high costs for short-distance travel. Meanwhile, fellow students often commute with empty vehicle seats or keep unused bikes and scooters parked on campus.",
-            "results": "Won **1st Prize** at the Frontend Technologies Hackathon conducted by the Department of CSE (AI&ML and Data Science), PVPSIT, and deployed live on Vercel for seamless community access.",
-            "summary": "Student-focused community mobility platform connecting students for short-distance rides, empty seat sharing, and peer bike/scooter lending across hostel, PG, and campus communities.",
+            "badge": "Web Application",
+            "title": "Interview Pilot",
+            "liveUrl": "https://ai-interview-pilot.vercel.app",
+            "problem": "Students often struggle to prepare for technical and HR interviews due to limited access to personalized interview practice, realistic mock interviews, and structured performance feedback. Traditional preparation methods do not effectively identify individual weaknesses in technical knowledge, problem-solving, communication, and answer presentation.",
+            "results": "Successfully developed an AI-powered interview preparation platform that enables personalized interview practice, automated response evaluation, and performance tracking. The project demonstrates practical skills in full-stack development, AI integration, REST API development, database management, and intelligent application engineering.",
+            "summary": "AI-powered interview preparation platform designed to help students practice personalized mock interviews, receive intelligent performance evaluations, and improve their technical and communication skills.",
             "features": [
-                "Ride Discovery & Ride Offering Workflows",
-                "Community Bike & Scooter Lending",
-                "Community Credit Wallet System",
-                "Trust & Safety Verification Features",
-                "REST API Integration & Postman Validation"
+                "Resume Upload & Parsing",
+                "Personalized AI Mock Interviews",
+                "Technical, HR & Mixed Interview Modes",
+                "AI-Based Answer Evaluation",
+                "Communication & Performance Analysis",
+                "Voice-Based Interview Practice",
+                "Personalized Learning Roadmaps",
+                "Interview Performance Analytics"
             ],
-            "imageUrl": "",
-            "solution": "Developed **WayMate**, a trusted student community mobility platform that connects students needing short-distance rides with peers offering available seats, while also enabling trusted peer-to-peer lending of unused bikes and scooters.",
-            "githubUrl": "https://github.com/KaturiVivekSai/WayMate",
+            "imageUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/projects/1798796292034-image-396317d7.jpg",
+            "solution": "Developed InterviewPilot AI, an AI-powered interview preparation platform that provides personalized mock interviews based on users' resumes and selected interview modes. The application uses AI-driven evaluation to analyze responses, identify improvement areas, and generate personalized learning roadmaps.",
+            "githubUrl": "https://github.com/KaturiVivekSai/Inteview-Pilot",
             "liveLabel": "View Live App",
             "detailTech": [
-                "React",
-                "JavaScript",
-                "HTML",
-                "CSS",
+                "React.js",
+                "TypeScript",
+                "Vite",
+                "Tailwind CSS",
                 "Node.js",
-                "MongoDB",
-                "json-server",
-                "Postman"
+                "Express.js",
+                "Google Gemini AI",
+                "Firebase Authentication",
+                "Cloud Firestore and REST APIs."
             ],
             "legacyPage": "",
-            "homeSummary": "1st Prize Hackathon-winning community mobility platform for student ride sharing and peer bike/scooter lending.",
-            "caseStudyTag": "CASE STUDY · 1ST PRIZE FRONTEND HACKATHON",
-            "implementation": "Built a React-based responsive user interface paired with ride-matching workflows, Community Credit Wallet tracking, and Trust & Safety controls. Implemented backend API endpoints, integrated services using json-server, MSW, and client-side localStorage persistence, and performed manual REST API testing with Postman to validate request/response behavior.",
-            "featuresHeading": "Key Features"
-        },
-        {
-            "icon": "ri-line-chart-line",
-            "slug": "stock-market-analytics",
-            "tech": [
-                "Python",
-                "Pandas",
-                "Scikit-Learn",
-                "ML"
-            ],
-            "badge": "Machine Learning",
-            "title": "Stock Market Analytics & Forecasting Pipeline",
-            "liveUrl": "",
-            "problem": "Stock market data contains complex patterns influenced by historical trends and market behaviour. The objective was to build a data-driven pipeline that analyses historical stock information and predicts future price movements using machine learning techniques.",
-            "results": "The model evaluation was performed using MAE, MSE, RMSE, and R² metrics to measure forecasting performance and understand model reliability. Achieved R² = 0.9910 with MAE = 36.89, RMSE = 51.46, and MSE = 2647.68.",
-            "summary": "Machine learning pipeline for stock market analysis using historical data, feature engineering, visualization, and regression-based forecasting models.",
-            "features": [
-                "Linear Regression",
-                "Decision Tree Regression",
-                "Random Forest Regression"
-            ],
-            "imageUrl": "",
-            "solution": "Developed an end-to-end machine learning workflow that collects historical market data, performs data preprocessing, creates technical indicators, trains regression models, and evaluates prediction performance.",
-            "githubUrl": "https://github.com/KaturiVivekSai/Stock-Market-Prediction",
-            "liveLabel": "View Live Project",
-            "detailTech": [
-                "Python",
-                "Pandas",
-                "NumPy",
-                "Scikit-Learn",
-                "Matplotlib"
-            ],
-            "legacyPage": "",
-            "homeSummary": "Machine learning pipeline for market prediction using feature engineering, visualization, regression models, and forecasting.",
+            "homeSummary": "AI-powered interview preparation platform designed to help students practice personalized mock interviews, receive intelligent performance evaluations, and improve their technical and communication skills.",
             "caseStudyTag": "CASE STUDY",
-            "implementation": "The pipeline included feature engineering using moving averages, exponential moving averages, volatility indicators, lag features, and RSI values. Data was split chronologically to maintain real-world forecasting behaviour.",
-            "featuresHeading": "Machine Learning Models"
+            "implementation": "The application was developed using React.js, TypeScript, and Tailwind CSS for the frontend, with Node.js and Express.js powering backend services and REST API integration. Google Gemini AI was integrated to generate interview questions and evaluate candidate responses. Firebase Authentication handles user authentication, while Cloud Firestore manages user profiles, interview sessions, responses, evaluation results, and learning roadmaps. Recharts is used for performance visualization.",
+            "featuresHeading": "Key Features"
         },
         {
             "icon": "ri-map-pin-line",
@@ -641,6 +619,22 @@ window.PORTFOLIO_DEFAULTS = {
         "items": [
             {
                 "icon": "ri-trophy-fill",
+                "title": "RagForge: LLMs and RAG Hackathon – 1st Prize",
+                "accent": "#fbbf24",
+                "certImg": "",
+                "certPdf": "",
+                "linkUrl": "",
+                "category": "hackathon",
+                "metaIcon": "ri-gift-line",
+                "metaNote": "Project: Health Vault",
+                "badgeIcon": "ri-vip-crown-fill",
+                "linkLabel": "View",
+                "prizeBadge": "1st Prize",
+                "description": "Secured 1st Prize at the Five-Day Hands-on Workshop & Hackathon on LLMs and RAG, conducted by the Departments of CSE (AI&ML) and CSE (Data Science), PVPSIT, for developing Health Vault—an AI-powered hospital management and healthcare assistance platform featuring clinical report analysis, AI-driven patient support, and intelligent hospital appointment booking.",
+                "categoryLabel": "Hackathon"
+            },
+            {
+                "icon": "ri-trophy-fill",
                 "title": "Frontend Technologies Hackathon – 1st Prize",
                 "accent": "#fbbf24",
                 "certImg": "",
@@ -741,7 +735,7 @@ window.PORTFOLIO_DEFAULTS = {
         "highlights": [
             {
                 "label": "Frontend Hackathon",
-                "value": "1st Prize"
+                "value": "1st Prize × 2"
             },
             {
                 "label": "Gen AI & IIC Hackathons",
@@ -760,6 +754,83 @@ window.PORTFOLIO_DEFAULTS = {
     "certifications": {
         "tag": "VERIFIED CREDENTIALS",
         "items": [
+            {
+                "date": "Dec 2026",
+                "title": "Linux",
+                "imgUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/certifications/1798792984117-screenshot-2027-01-01-141246.png",
+                "issuer": "Spoken Tutorial",
+                "pdfUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/certifications/1798792975827-spoken-tutorial-linux.pdf",
+                "serial": "",
+                "verifyUrl": "",
+                "issuerIcon": "ri-ubuntu-fill",
+                "verifyLabel": "Verify Credential"
+            },
+            {
+                "date": "Dec 2026",
+                "title": "Java",
+                "imgUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/certifications/1798792902698-screenshot-2027-01-01-141133.png",
+                "issuer": "Spoken Tutorial",
+                "pdfUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/certifications/1798792911995-spoken-tutorial-java.pdf",
+                "serial": "",
+                "verifyUrl": "",
+                "issuerIcon": "ri-award-line",
+                "verifyLabel": "Verify Credential"
+            },
+            {
+                "date": "Dec 2026",
+                "title": "Cisco Introduction to Cybersecurity",
+                "imgUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/certifications/1798792784221-screenshot-2027-01-01-140913.png",
+                "issuer": "Cisco Network Academy",
+                "pdfUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/certifications/1798792771213-introduction-to-cybersecurity-certificate-25505a.pdf",
+                "serial": "81e5bc01-9abe-4df6-9ef5-a9f040574877",
+                "verifyUrl": "https://www.credly.com/badges/6791f0d6-b697-461b-8f72-1259b7e6ca61/public_url",
+                "issuerIcon": "ri-award-line",
+                "verifyLabel": "Verify Credential"
+            },
+            {
+                "date": "Dec 2026",
+                "title": "Cisco Introduction to Modern AI",
+                "imgUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/certifications/1798792592080-screenshot-2027-01-01-140607.png",
+                "issuer": "Cisco Network Academy",
+                "pdfUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/certifications/1798792603297-introduction-to-modern-ai-certificate-25505a4402.pdf",
+                "serial": "5e90abd8-a4f6-49e5-9d77-874fee9d5f36",
+                "verifyUrl": "https://www.credly.com/badges/a8de59f0-1885-4bd3-9b2e-52cb62949c7d/public_url",
+                "issuerIcon": "ri-sparkling-line",
+                "verifyLabel": "Verify Credential"
+            },
+            {
+                "date": "Dec 2026",
+                "title": "Cisco Introduction to Data Science",
+                "imgUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/certifications/1798792383073-screenshot-2027-01-01-140132.png",
+                "issuer": "Cisco Network Academy",
+                "pdfUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/certifications/1798792398989-introduction-to-data-science-certificate-25505a4.pdf",
+                "serial": "a6bb707b-5e2e-41eb-a251-15cea1a9e82a",
+                "verifyUrl": "https://www.credly.com/badges/562a6e78-8415-42f5-aa7b-9d8626eecdec/public_url",
+                "issuerIcon": "ri-award-line",
+                "verifyLabel": "Verify Credential"
+            },
+            {
+                "date": "Dec 2026",
+                "title": "Cisco Python Essential 2",
+                "imgUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/certifications/1798790883629-screenshot-2027-01-01-133729.png",
+                "issuer": "Cisco Network Academy",
+                "pdfUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/certifications/1798790874439-python-essentials-2-certificate-25505a4402-pvpsi.pdf",
+                "serial": " a6f7e146-844e-4b01-a49d-f97f14f1ebaf",
+                "verifyUrl": "https://www.credly.com/badges/07098594-fad9-4ed6-8462-b68a89c1f54e/public_url",
+                "issuerIcon": "ri-award-line",
+                "verifyLabel": "Verify Credential"
+            },
+            {
+                "date": "Dec 2026",
+                "title": "Cisco Python Essential 1",
+                "imgUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/certifications/1798785001819-screenshot-2027-01-01-115946.png",
+                "issuer": "Cisco Network Academy",
+                "pdfUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/certifications/1798785014791-python-essentials-1-certificate-25505a4402-pvpsi.pdf",
+                "serial": "5fd228b5-9ad3-41ec-b809-31c7a1da5c35",
+                "verifyUrl": "https://www.credly.com/badges/cadc9cfe-84f8-4f9e-a5a7-9d2b97606c71/public_url",
+                "issuerIcon": "ri-award-line",
+                "verifyLabel": "Verify Credential"
+            },
             {
                 "date": "Aug 2026 – Aug 2027",
                 "title": "Microsoft Certified: Fabric Data Engineer Associate",
@@ -847,17 +918,6 @@ window.PORTFOLIO_DEFAULTS = {
                 "verifyUrl": "https://verify.onwingspan.com/",
                 "issuerIcon": "ri-award-line",
                 "verifyLabel": "Verify Portal"
-            },
-            {
-                "date": "Dec 2026",
-                "title": "Cisco Python Essential 1",
-                "imgUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/certifications/1798785001819-screenshot-2027-01-01-115946.png",
-                "issuer": "Cisco",
-                "pdfUrl": "https://meltctxntwopsctfnzdt.supabase.co/storage/v1/object/public/portfolio-assets/certifications/1798785014791-python-essentials-1-certificate-25505a4402-pvpsi.pdf",
-                "serial": "5fd228b5-9ad3-41ec-b809-31c7a1da5c35",
-                "verifyUrl": "",
-                "issuerIcon": "ri-award-line",
-                "verifyLabel": "Verify Credential"
             }
         ],
         "heading": "Certifications",
