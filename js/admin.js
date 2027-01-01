@@ -283,9 +283,10 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
     function accordionCard({ key, listPath, index, icon, title, subtitle, bodyHtml }) {
         const isOpen = expandedKeys.has(key);
         return `
-            <div class="a-item-card ${isOpen ? "open" : ""}" data-acc-card="${esc(key)}">
+            <div class="a-item-card ${isOpen ? "open" : ""}" data-acc-card="${esc(key)}" data-drag-list="${esc(listPath)}" data-drag-index="${index}">
                 <div class="a-item-head" data-acc-toggle="${esc(key)}">
                     <div class="a-item-main">
+                        <span class="a-drag-handle" draggable="true" title="Drag to reorder" aria-label="Drag to reorder" data-drag-handle data-stop-toggle><i class="ri-draggable"></i></span>
                         <span class="a-auto-icon" data-icon-slot="${esc(key)}" title="Auto-assigned icon"><i class="${esc(icon)}"></i></span>
                         <div class="a-item-meta">
                             <div class="a-item-title">${esc(title || "Untitled")}</div>
@@ -301,6 +302,34 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
                 </div>
                 ${isOpen ? `<div class="a-item-body">${bodyHtml}</div>` : ""}
             </div>`;
+    }
+
+    function reorderList(listPath, fromIdx, toIdx) {
+        const arr = getByPath(state, listPath);
+        if (!Array.isArray(arr)) return false;
+        if (fromIdx === toIdx || fromIdx < 0 || toIdx < 0 || fromIdx >= arr.length || toIdx >= arr.length) return false;
+
+        const [moved] = arr.splice(fromIdx, 1);
+        arr.splice(toIdx, 0, moved);
+
+        // Keep expanded accordion state attached to the same logical item
+        const prefix = ADD_ACC_PREFIX[listPath];
+        if (prefix) {
+            const nextKeys = new Set();
+            expandedKeys.forEach((k) => {
+                if (!k.startsWith(`${prefix}:`)) {
+                    nextKeys.add(k);
+                    return;
+                }
+                const oldIdx = Number(k.slice(prefix.length + 1));
+                if (oldIdx === fromIdx) nextKeys.add(`${prefix}:${toIdx}`);
+                else if (fromIdx < toIdx && oldIdx > fromIdx && oldIdx <= toIdx) nextKeys.add(`${prefix}:${oldIdx - 1}`);
+                else if (fromIdx > toIdx && oldIdx >= toIdx && oldIdx < fromIdx) nextKeys.add(`${prefix}:${oldIdx + 1}`);
+                else nextKeys.add(k);
+            });
+            expandedKeys = nextKeys;
+        }
+        return true;
     }
 
     /*========================
@@ -504,10 +533,14 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
                 <div class="a-panel-head"><h2>Database &amp; Backups</h2></div>
                 <div style="display:flex;flex-wrap:wrap;gap:10px;">
                     <button type="button" class="a-btn a-btn-primary" id="btn-sync-all"><i class="ri-upload-cloud-line"></i> Sync Current Data to Supabase</button>
+                    <button type="button" class="a-btn a-btn-secondary" id="btn-download-default-js"><i class="ri-file-code-line"></i> Download default-data.js</button>
                     <button type="button" class="a-btn a-btn-secondary" id="btn-export-json"><i class="ri-download-2-line"></i> Export Backup JSON</button>
                     <button type="button" class="a-btn a-btn-secondary" id="btn-import-json"><i class="ri-file-upload-line"></i> Import JSON Backup</button>
                     <button type="button" class="a-btn a-btn-danger" id="btn-reset-defaults"><i class="ri-refresh-line"></i> Reset Draft</button>
                 </div>
+                <small style="display:block;color:var(--muted);margin-top:12px;line-height:1.6;">
+                    GitHub Auto-Sync is configured via <code>.github/workflows/sync-supabase.yml</code> + <code>scripts/sync-from-supabase.mjs</code> — it automatically mirrors Supabase into <code>js/default-data.js</code> and downloads uploaded certificate images/PDFs into <code>assets/</code> (runs every 6 hours, or click <strong>Run workflow</strong> in GitHub Actions anytime).
+                </small>
             </div>
 
             <div class="a-panel">
@@ -768,7 +801,8 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
                                 <button type="button" class="a-btn a-btn-secondary a-btn-sm" data-add="skills.${ci}.items" data-template="skillItem"><i class="ri-add-line"></i> Add Skill</button>
                             </div>
                             ${(cat.items || []).map((it, si) => `
-                                <div class="a-subitem">
+                                <div class="a-subitem" data-drag-list="skills.${ci}.items" data-drag-index="${si}">
+                                    <span class="a-drag-handle" draggable="true" title="Drag to reorder skill" data-drag-handle><i class="ri-draggable"></i></span>
                                     <span class="a-auto-icon sm" data-skill-icon="${ci}-${si}" title="Auto icon"><i class="${esc(autoIcon(`${it.name || ""} ${it.tag || ""}`, "skill", it.icon))}"></i></span>
                                     <input class="a-input" placeholder="Skill name (e.g. React, Docker)" data-path="skills.${ci}.items.${si}.name" data-live-skill="${ci}-${si}" value="${esc(it.name)}">
                                     <input class="a-input a-tag-input" placeholder="Short tag (optional)" data-path="skills.${ci}.items.${si}.tag" value="${esc(it.tag)}">
@@ -1192,6 +1226,19 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
             toast("Backup JSON downloaded.");
         });
 
+        document.getElementById("btn-download-default-js")?.addEventListener("click", () => {
+            SECTIONS.forEach((s) => syncAutoIcons(s));
+            const header = `/*==========================================================\nPORTFOLIO DEFAULT DATA (Exported from Admin Panel)\nLast synced: ${new Date().toISOString().split("T")[0]}\n==========================================================*/\n\nwindow.PORTFOLIO_DEFAULTS = `;
+            const blob = new Blob([`${header}${JSON.stringify(state, null, 4)};\n`], { type: "text/javascript" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url;
+            a.download = "default-data.js";
+            a.click();
+            URL.revokeObjectURL(url);
+            toast("default-data.js downloaded!");
+        });
+
         document.getElementById("btn-import-json")?.addEventListener("click", () => {
             const picker = document.createElement("input");
             picker.type = "file";
@@ -1376,8 +1423,7 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
             const path = moveBtn.dataset.move;
             const idx = Number(moveBtn.dataset.index);
             const dir = Number(moveBtn.dataset.dir);
-            const arr = getByPath(state, path);
-            if (Array.isArray(arr) && moveArrayItem(arr, idx, dir)) {
+            if (reorderList(path, idx, idx + dir)) {
                 markDirty(activeTab);
                 renderActiveTab();
             }
@@ -1507,6 +1553,140 @@ VIVEK SAI KATURI PORTFOLIO - CLEAN SUPABASE ADMIN CMS
             if (expandedKeys.has(key)) expandedKeys.delete(key);
             else expandedKeys.add(key);
             renderActiveTab();
+        }
+    });
+
+    /*========================
+    DRAG-AND-DROP REORDERING (Desktop HTML5 + Mobile Touch)
+    Works on every accordion card and every individual skill row.
+    =========================*/
+
+    let dragState = null; // { listPath, fromIdx, el, overEl, insertAfter }
+
+    function clearDragVisuals() {
+        contentArea.querySelectorAll(".is-dragging, .drop-before, .drop-after").forEach((el) => {
+            el.classList.remove("is-dragging", "drop-before", "drop-after");
+        });
+    }
+
+    function applyDropIndicator(targetEl, clientY) {
+        if (!dragState || !targetEl || targetEl === dragState.el) return;
+        if (targetEl.dataset.dragList !== dragState.listPath) return;
+
+        contentArea.querySelectorAll(".drop-before, .drop-after").forEach((el) => {
+            el.classList.remove("drop-before", "drop-after");
+        });
+
+        const rect = targetEl.getBoundingClientRect();
+        const insertAfter = clientY > rect.top + rect.height / 2;
+        targetEl.classList.add(insertAfter ? "drop-after" : "drop-before");
+        dragState.overEl = targetEl;
+        dragState.insertAfter = insertAfter;
+    }
+
+    function finalizeDrop() {
+        if (!dragState) return;
+        const { listPath, fromIdx, overEl, insertAfter } = dragState;
+        clearDragVisuals();
+        dragState = null;
+
+        if (!overEl) return;
+        const targetIdx = Number(overEl.dataset.dragIndex);
+        if (Number.isNaN(targetIdx)) return;
+
+        let toIdx = insertAfter ? targetIdx + 1 : targetIdx;
+        if (fromIdx < toIdx) toIdx -= 1;
+
+        if (reorderList(listPath, fromIdx, toIdx)) {
+            markDirty(activeTab);
+            toast("Order updated! Click 'Save & Publish Section' to publish.");
+            renderActiveTab();
+        }
+    }
+
+    // Desktop HTML5 drag-and-drop (initiated only from the 6-dot drag handle)
+    contentArea.addEventListener("dragstart", (e) => {
+        const handle = e.target.closest("[data-drag-handle]");
+        if (!handle) {
+            e.preventDefault();
+            return;
+        }
+        const itemEl = handle.closest("[data-drag-list]");
+        if (!itemEl) return;
+
+        dragState = {
+            listPath: itemEl.dataset.dragList,
+            fromIdx: Number(itemEl.dataset.dragIndex),
+            el: itemEl,
+            overEl: null,
+            insertAfter: false
+        };
+        itemEl.classList.add("is-dragging");
+        if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = "move";
+            e.dataTransfer.setData("text/plain", String(dragState.fromIdx));
+            try {
+                e.dataTransfer.setDragImage(itemEl, 24, 24);
+            } catch {}
+        }
+    });
+
+    contentArea.addEventListener("dragover", (e) => {
+        if (!dragState) return;
+        const candidate = e.target.closest(`[data-drag-list="${CSS.escape(dragState.listPath)}"]`);
+        if (!candidate) return;
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+        applyDropIndicator(candidate, e.clientY);
+    });
+
+    contentArea.addEventListener("drop", (e) => {
+        if (!dragState) return;
+        e.preventDefault();
+        finalizeDrop();
+    });
+
+    contentArea.addEventListener("dragend", () => {
+        clearDragVisuals();
+        dragState = null;
+    });
+
+    // Mobile / Touch drag-and-drop via drag handle
+    contentArea.addEventListener("touchstart", (e) => {
+        const handle = e.target.closest("[data-drag-handle]");
+        if (!handle) return;
+        const itemEl = handle.closest("[data-drag-list]");
+        if (!itemEl) return;
+
+        dragState = {
+            listPath: itemEl.dataset.dragList,
+            fromIdx: Number(itemEl.dataset.dragIndex),
+            el: itemEl,
+            overEl: null,
+            insertAfter: false,
+            touch: true
+        };
+        itemEl.classList.add("is-dragging");
+    }, { passive: true });
+
+    contentArea.addEventListener("touchmove", (e) => {
+        if (!dragState || !dragState.touch) return;
+        const t = e.touches[0];
+        if (!t) return;
+        e.preventDefault();
+        const hovered = document.elementFromPoint(t.clientX, t.clientY);
+        const candidate = hovered?.closest(`[data-drag-list="${CSS.escape(dragState.listPath)}"]`);
+        if (candidate) applyDropIndicator(candidate, t.clientY);
+    }, { passive: false });
+
+    contentArea.addEventListener("touchend", () => {
+        if (dragState && dragState.touch) finalizeDrop();
+    });
+
+    contentArea.addEventListener("touchcancel", () => {
+        if (dragState && dragState.touch) {
+            clearDragVisuals();
+            dragState = null;
         }
     });
 
