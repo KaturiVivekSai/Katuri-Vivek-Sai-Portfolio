@@ -1,14 +1,13 @@
 name: Sync Supabase to GitHub
 
 on:
-  # Run automatically every 6 hours
-  schedule:
-    - cron: "0 */6 * * *"
-  # One-click manual run inside GitHub -> Actions
+  # Instant trigger from Admin Panel (workflow_dispatch) or Supabase Webhook (repository_dispatch)
   workflow_dispatch:
-  # Optional instant trigger via Supabase Database Webhook -> GitHub repository_dispatch
   repository_dispatch:
     types: [supabase-updated]
+  # Lightweight daily safety net in case changes were made directly in Supabase Studio
+  schedule:
+    - cron: "0 3 * * *"
 
 permissions:
   contents: write
@@ -25,7 +24,7 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Sync default-data.js and certificate files from Supabase
+      - name: Sync default-data.js and asset files from Supabase
         run: node scripts/sync-from-supabase.mjs
 
       - name: Commit & push changes if updated
@@ -34,7 +33,7 @@ jobs:
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add js/default-data.js assets/
-            git commit -m "chore: sync default-data.js and certificates from Supabase"
+            git commit -m "chore: sync default-data.js and assets from Supabase"
             git push
           else
             echo "No changes to commit."

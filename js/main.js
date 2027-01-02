@@ -284,11 +284,11 @@ window.initSkillsPage = function initSkillsPage() {
         });
     }
 
-    function _autoIcon(text, ctx, fallback) {
-        if (typeof window.resolveIcon === "function") {
-            return window.resolveIcon(text, ctx, fallback);
+    function _iconHtml(text, ctx, fallback, imgClass = "custom-icon-img xs") {
+        if (typeof window.renderIconHtml === "function") {
+            return window.renderIconHtml(text, ctx, fallback, imgClass);
         }
-        return fallback || "ri-code-s-slash-line";
+        return `<i class="${_escapeHtml(fallback || "ri-code-s-slash-line")}"></i>`;
     }
 
     function _autoAccent(idOrTitle, idx, explicit) {
@@ -310,7 +310,7 @@ window.initSkillsPage = function initSkillsPage() {
                     <div class="skill-card-head">
                         <div class="skill-card-title">
                             <div class="skill-icon">
-                                <i class="${_escapeHtml(_autoIcon(cat.title || cat.id, "skillCategory", cat.icon))}"></i>
+                                ${_iconHtml(cat.title || cat.id, "skillCategory", cat.icon, "custom-icon-img md")}
                             </div>
                             <h3>${_escapeHtml(cat.title)}</h3>
                         </div>
@@ -322,7 +322,7 @@ window.initSkillsPage = function initSkillsPage() {
                             .map(
                                 (item) => `
                                 <div class="skill-pill">
-                                    <i class="${_escapeHtml(_autoIcon(`${item.name || ""} ${item.tag || ""}`, "skill", item.icon))}"></i>
+                                    ${_iconHtml(`${item.name || ""} ${item.tag || ""}`, "skill", item.icon, "custom-icon-img xs")}
                                     <strong>${_escapeHtml(item.name)}</strong>
                                     ${item.tag ? `<span>${_escapeHtml(item.tag)}</span>` : ""}
                                 </div>`

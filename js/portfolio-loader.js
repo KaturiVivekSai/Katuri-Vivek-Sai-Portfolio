@@ -38,6 +38,13 @@ or if a section row is missing in Supabase.
         return explicit || "ri-star-line";
     }
 
+    function iconHtml(text, ctx, explicit, imgClass = "custom-icon-img") {
+        if (typeof window.renderIconHtml === "function") {
+            return window.renderIconHtml(text, ctx, explicit, imgClass);
+        }
+        return `<i class="${esc(autoIcon(text, ctx, explicit))}"></i>`;
+    }
+
     function autoAchAccent(category, title, explicit) {
         if (typeof window.resolveAchievementAccent === "function") {
             return window.resolveAchievementAccent(category, title);
@@ -240,13 +247,26 @@ or if a section row is missing in Supabase.
 
             featGrid.innerHTML = featured
                 .map(
-                    (p, i) => `
-                    <a href="${esc(projectLink(p))}" class="project-card show">
-                        <div class="project-number">${String(i + 1).padStart(2, "0")}</div>
-                        <h3>${esc(p.title)}</h3>
-                        <p>${esc(p.homeSummary || p.summary)}</p>
-                        <span>View Case Study →</span>
-                    </a>`
+                    (p, i) => {
+                        const img = safeUrl(p.imageUrl);
+                        const tech = Array.isArray(p.tech) ? p.tech.slice(0, 3) : [];
+                        return `
+                        <a href="${esc(projectLink(p))}" class="project-card home-project-card show">
+                            <div class="project-visual ${img ? "has-image" : ""}">
+                                ${img
+                                    ? `<img src="${esc(img)}" alt="${esc(p.title)}" loading="lazy">`
+                                    : `<div class="project-visual-icon">${iconHtml(`${p.title || ""} ${p.badge || ""} ${tech.join(" ")}`, "project", p.icon, "custom-icon-img lg")}</div>`}
+                                <span class="project-num-pill">${String(i + 1).padStart(2, "0")}</span>
+                                ${p.badge ? `<span class="project-float-badge">${esc(p.badge)}</span>` : ""}
+                            </div>
+                            <div class="project-content">
+                                <h3>${esc(p.title)}</h3>
+                                <p>${esc(p.homeSummary || p.summary)}</p>
+                                ${tech.length ? `<div class="project-tech">${tech.map((t) => `<span>${esc(t)}</span>`).join("")}</div>` : ""}
+                                <span class="project-cta-link">View Case Study <i class="ri-arrow-right-line"></i></span>
+                            </div>
+                        </a>`;
+                    }
                 )
                 .join("");
         }
@@ -335,7 +355,7 @@ or if a section row is missing in Supabase.
                         .map(
                             (card) => `
                             <div class="info-card show">
-                                <h4><i class="${esc(autoIcon(card.title, "info", card.icon))}"></i> ${esc(card.title)}</h4>
+                                <h4>${iconHtml(card.title, "info", card.icon, "custom-icon-img sm")} ${esc(card.title)}</h4>
                                 <p>${richText(card.text)}</p>
                             </div>`
                         )
@@ -347,7 +367,7 @@ or if a section row is missing in Supabase.
                         .map(
                             (pl) => `
                             <div class="pillar-card">
-                                <i class="${esc(autoIcon(pl.title, "pillar", pl.icon))}"></i>
+                                <span class="pillar-icon">${iconHtml(pl.title, "pillar", pl.icon, "custom-icon-img md")}</span>
                                 <h4>${esc(pl.title)}</h4>
                                 <p>${richText(pl.text)}</p>
                             </div>`
@@ -380,7 +400,7 @@ or if a section row is missing in Supabase.
                         <div class="timeline-dot"></div>
                         <div class="timeline-card show">
                             <span class="timeline-date">${esc(item.date)}</span>
-                            <h3>${esc(item.title)}</h3>
+                            <h3 class="timeline-title-row">${item.icon ? `<span class="inline-custom-icon">${iconHtml(`${item.title || ""} ${item.company || ""}`, "experience", item.icon, "custom-icon-img sm")}</span>` : ""}${esc(item.title)}</h3>
                             <h4>${esc(item.company)}</h4>
                             <p>${richText(item.description)}</p>
                             ${Array.isArray(item.bullets) && item.bullets.length
@@ -429,18 +449,22 @@ or if a section row is missing in Supabase.
         if (!grid || !Array.isArray(data.projects)) return;
 
         grid.innerHTML = data.projects
-            .map((p) => {
+            .map((p, idx) => {
                 const gh = safeUrl(p.githubUrl);
                 const live = safeUrl(p.liveUrl);
                 const tech = Array.isArray(p.tech) ? p.tech : [];
                 const img = safeUrl(p.imageUrl);
+                const isWinner = /1st|winner|prize|award/i.test(p.badge || "");
 
                 return `
-                    <div class="project-card show">
-                        ${p.badge ? `<div class="project-badge">${esc(p.badge)}</div>` : ""}
-                        ${img
-                            ? `<div style="margin-bottom:18px;border-radius:16px;overflow:hidden;border:1px solid var(--border);height:165px;"><img src="${esc(img)}" alt="${esc(p.title)}" style="width:100%;height:100%;object-fit:cover;display:block;"></div>`
-                            : `<div class="project-image"><i class="${esc(autoIcon(`${p.title || ""} ${p.badge || ""} ${tech.join(" ")}`, "project", p.icon))}"></i></div>`}
+                    <article class="project-card showcase-card ${isWinner ? "is-featured-win" : ""} show">
+                        <div class="project-visual ${img ? "has-image" : ""}">
+                            ${img
+                                ? `<img src="${esc(img)}" alt="${esc(p.title)}" loading="lazy">`
+                                : `<div class="project-visual-icon">${iconHtml(`${p.title || ""} ${p.badge || ""} ${tech.join(" ")}`, "project", p.icon, "custom-icon-img lg")}</div>`}
+                            <span class="project-num-pill">${String(idx + 1).padStart(2, "0")}</span>
+                            ${p.badge ? `<span class="project-float-badge ${isWinner ? "gold" : ""}">${esc(p.badge)}</span>` : ""}
+                        </div>
                         <div class="project-content">
                             <h3>${esc(p.title)}</h3>
                             <p>${esc(p.summary)}</p>
@@ -448,14 +472,14 @@ or if a section row is missing in Supabase.
                                 ${tech.map((t) => `<span>${esc(t)}</span>`).join("")}
                             </div>
                             <div class="project-footer">
-                                <a href="${esc(projectLink(p))}">Case Study →</a>
-                                <div style="display:flex;align-items:center;gap:14px;">
-                                    ${live ? `<a href="${esc(live)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(p.title)} Live Demo" title="Live Demo"><i class="ri-external-link-line"></i></a>` : ""}
-                                    ${gh ? `<a href="${esc(gh)}" target="_blank" rel="noopener noreferrer" aria-label="${esc(p.title)} GitHub" title="GitHub"><i class="ri-github-fill"></i></a>` : ""}
+                                <a href="${esc(projectLink(p))}" class="project-case-btn">Case Study <i class="ri-arrow-right-line"></i></a>
+                                <div class="project-footer-icons">
+                                    ${live ? `<a href="${esc(live)}" target="_blank" rel="noopener noreferrer" class="project-icon-btn live" aria-label="${esc(p.title)} Live Demo" title="Live Demo"><i class="ri-external-link-line"></i> Live</a>` : ""}
+                                    ${gh ? `<a href="${esc(gh)}" target="_blank" rel="noopener noreferrer" class="project-icon-btn" aria-label="${esc(p.title)} GitHub" title="GitHub"><i class="ri-github-fill"></i> Code</a>` : ""}
                                 </div>
                             </div>
                         </div>
-                    </div>`;
+                    </article>`;
             })
             .join("");
     }
@@ -597,8 +621,8 @@ or if a section row is missing in Supabase.
                 const img = safeUrl(item.certImg);
                 const pdf = safeUrl(item.certPdf);
                 const linkUrl = normalizeInternalLink(item.linkUrl);
+                const linkedinUrl = safeUrl(item.linkedinUrl);
                 const accent = autoAchAccent(item.category, item.title, item.accent);
-                const icon = autoIcon(`${item.title || ""} ${item.categoryLabel || ""} ${item.prizeBadge || ""}`, "achievement", item.icon);
                 const badgeIcon = autoIcon(item.prizeBadge || item.title, "badge", item.badgeIcon);
                 const metaIcon = autoIcon(item.metaNote || item.title, "meta", item.metaIcon);
 
@@ -606,7 +630,7 @@ or if a section row is missing in Supabase.
                     <article class="ach-card show" data-category="${esc(item.category || "hackathon")}" style="--ach-accent:${esc(accent)};">
                         <div>
                             <div class="ach-card-top">
-                                <div class="ach-icon"><i class="${esc(icon)}"></i></div>
+                                <div class="ach-icon">${iconHtml(`${item.title || ""} ${item.categoryLabel || ""} ${item.prizeBadge || ""}`, "achievement", item.icon, "custom-icon-img md")}</div>
                                 <div class="ach-badges">
                                     ${item.categoryLabel ? `<span class="ach-category">${esc(item.categoryLabel)}</span>` : ""}
                                     ${item.prizeBadge ? `<span class="ach-prize-badge"><i class="${esc(badgeIcon)}"></i> ${esc(item.prizeBadge)}</span>` : ""}
@@ -628,6 +652,10 @@ or if a section row is missing in Supabase.
                                 ${!img && pdf ? `
                                     <a href="${esc(pdf)}" target="_blank" rel="noopener noreferrer" class="cert-btn cert-btn-view">
                                         <i class="ri-file-pdf-2-line"></i> PDF
+                                    </a>` : ""}
+                                ${linkedinUrl ? `
+                                    <a href="${esc(linkedinUrl)}" target="_blank" rel="noopener noreferrer" class="cert-btn cert-btn-linkedin">
+                                        <i class="ri-linkedin-box-fill"></i> LinkedIn Post
                                     </a>` : ""}
                                 ${linkUrl ? `
                                     <a href="${esc(linkUrl)}" ${/^https?:\/\//i.test(linkUrl) ? 'target="_blank" rel="noopener noreferrer"' : ""} class="cert-btn cert-btn-view">
@@ -667,7 +695,7 @@ or if a section row is missing in Supabase.
                     <article class="cert-card show">
                         <div class="cert-content">
                             <div class="cert-meta">
-                                <span class="cert-issuer"><i class="${esc(autoIcon(`${item.issuer || ""} ${item.title || ""}`, "issuer", item.issuerIcon))}"></i> ${esc(item.issuer)}</span>
+                                <span class="cert-issuer">${iconHtml(`${item.issuer || ""} ${item.title || ""}`, "issuer", item.issuerIcon, "custom-icon-img xs")} ${esc(item.issuer)}</span>
                                 ${item.date ? `<span class="cert-date">${esc(item.date)}</span>` : ""}
                             </div>
                             <h3>${esc(item.title)}</h3>

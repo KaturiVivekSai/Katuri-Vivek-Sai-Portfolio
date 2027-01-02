@@ -4,7 +4,8 @@ Updates:
   1. js/default-data.js (mirrors public.portfolio_content)
   2. assets/certificate-images/* (downloads uploaded cert/exp/ach images)
   3. assets/certificates/*       (downloads uploaded cert/exp/ach PDFs)
-  4. assets/resume/Vivek_Sai_Katuri_Resume.pdf (if uploaded to Storage)
+  4. assets/icons/*              (downloads uploaded custom icon/logo assets)
+  5. assets/resume/Vivek_Sai_Katuri_Resume.pdf (if uploaded to Storage)
 
 Runs cleanly in Node 18/20+ with zero external npm packages.
 Usage:
@@ -19,6 +20,7 @@ const CONFIG_PATH = path.join(ROOT, "js", "supabase-config.js");
 const DEFAULT_DATA_PATH = path.join(ROOT, "js", "default-data.js");
 const CERT_IMG_DIR = path.join(ROOT, "assets", "certificate-images");
 const CERT_PDF_DIR = path.join(ROOT, "assets", "certificates");
+const ICON_DIR = path.join(ROOT, "assets", "icons");
 const RESUME_PATH = path.join(ROOT, "assets", "resume", "Vivek_Sai_Katuri_Resume.pdf");
 
 function readConfigFromFile() {
@@ -118,11 +120,11 @@ async function main() {
         if (ordered[key] === undefined) ordered[key] = map[key];
     }
 
-    // 1. Download Supabase-hosted certificate images, PDFs, and resume as repo backups
+    // 1. Download Supabase-hosted certificate images, PDFs, custom icons, and resume as repo backups
     let filesDownloaded = 0;
 
     async function syncAsset(url, dir, fallbackExt) {
-        if (!url || !url.startsWith(`${SUPABASE_URL}/storage/`)) return;
+        if (!url || typeof url !== "string" || !url.startsWith(`${SUPABASE_URL}/storage/`)) return;
         const namePart = url.split("?")[0].split("/").pop();
         const fileName = safeFilename(namePart, fallbackExt);
         const dest = path.join(dir, fileName);
@@ -132,14 +134,27 @@ async function main() {
     for (const item of ordered.certifications?.items || []) {
         await syncAsset(item.imgUrl, CERT_IMG_DIR, ".png");
         await syncAsset(item.pdfUrl, CERT_PDF_DIR, ".pdf");
+        await syncAsset(item.issuerIcon, ICON_DIR, ".png");
     }
     for (const item of ordered.experience?.items || []) {
         await syncAsset(item.certImg, CERT_IMG_DIR, ".png");
         await syncAsset(item.certPdf, CERT_PDF_DIR, ".pdf");
+        await syncAsset(item.icon, ICON_DIR, ".png");
     }
     for (const item of ordered.achievements?.items || []) {
         await syncAsset(item.certImg, CERT_IMG_DIR, ".png");
         await syncAsset(item.certPdf, CERT_PDF_DIR, ".pdf");
+        await syncAsset(item.icon, ICON_DIR, ".png");
+    }
+    for (const proj of ordered.projects || []) {
+        await syncAsset(proj.imageUrl, CERT_IMG_DIR, ".png");
+        await syncAsset(proj.icon, ICON_DIR, ".png");
+    }
+    for (const cat of ordered.skills || []) {
+        await syncAsset(cat.icon, ICON_DIR, ".png");
+        for (const sk of cat.items || []) {
+            await syncAsset(sk.icon, ICON_DIR, ".png");
+        }
     }
     if (ordered.site?.resumeUrl && ordered.site.resumeUrl.startsWith(`${SUPABASE_URL}/storage/`)) {
         if (await downloadFileIfRemote(ordered.site.resumeUrl, RESUME_PATH, SUPABASE_URL)) filesDownloaded++;

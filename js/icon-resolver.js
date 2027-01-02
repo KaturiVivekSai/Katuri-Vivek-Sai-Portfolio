@@ -1,7 +1,10 @@
 /*==========================================================
-AUTOMATIC ICON RESOLVER (Verified RemixIcon 4.4.0 classes)
-Automatically picks crisp company, skill, project, achievement,
-and info icons based purely on text — zero manual selection.
+HYBRID ICON RESOLVER (Custom Icon / Logo + Automatic Icons)
+Supports:
+  1. Custom Bootstrap Icons (e.g. "bi bi-microsoft", "bi-trophy-fill")
+  2. Custom RemixIcons (e.g. "ri-microsoft-fill")
+  3. Custom Image / SVG URLs (uploaded PNG/SVG/JPG/WebP or external URL)
+  4. Automatic RemixIcon 4.4.0 detection when custom icon is left blank
 ==========================================================*/
 
 (function () {
@@ -165,6 +168,13 @@ and info icons based purely on text — zero manual selection.
         [/\bphone\b|\bcall\b/i, "ri-phone-line"]
     ];
 
+    const EXPERIENCE_RULES = [
+        [/\bdata\b|\banalyt|\bml\b|\bai\b/i, "ri-bar-chart-box-line"],
+        [/\bintern\b|\btrainee\b/i, "ri-briefcase-line"],
+        [/\bsoftware\b|\bdeveloper\b|\bengineer\b|\bfull\s*stack\b/i, "ri-code-box-line"],
+        [/\bcloud\b|\bdevops\b|\baws\b|\bazure\b/i, "ri-cloud-line"]
+    ];
+
     const BADGE_RULES = [
         [/\b1st\b|\bfirst\b|\bwin\b|\bgold\b|\brank\s*1\b/i, "ri-vip-crown-fill"],
         [/\brank\b|\btopper\b/i, "ri-vip-crown-line"],
@@ -188,6 +198,7 @@ and info icons based purely on text — zero manual selection.
         issuer: { rules: ISSUER_RULES, fallback: "ri-award-line" },
         project: { rules: PROJECT_RULES, fallback: "ri-code-s-slash-line" },
         achievement: { rules: ACHIEVEMENT_RULES, fallback: "ri-trophy-line" },
+        experience: { rules: EXPERIENCE_RULES, fallback: "ri-briefcase-line" },
         badge: { rules: BADGE_RULES, fallback: "ri-award-line" },
         meta: { rules: META_RULES, fallback: "ri-award-line" },
         info: { rules: INFO_RULES, fallback: "ri-information-line" },
@@ -209,6 +220,40 @@ and info icons based purely on text — zero manual selection.
         "#ec4899"
     ];
 
+    function escAttr(str) {
+        return String(str ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function isImageIcon(val) {
+        const s = String(val || "").trim();
+        if (!s) return false;
+        if (/^(javascript:|vbscript:|data:text\/html)/i.test(s)) return false;
+        return /^https?:\/\//i.test(s) || /^\/|^assets\//i.test(s) || /\.(png|jpe?g|svg|webp|gif|ico)(\?|$)/i.test(s);
+    }
+
+    function normalizeIconClass(raw) {
+        const s = String(raw || "").trim();
+        if (!s || isImageIcon(s)) return "";
+        // Allow Bootstrap Icons pasted as "bi-trophy" OR "bi bi-trophy"
+        if (/^bi-[a-z0-9-]+$/i.test(s)) return `bi ${s}`;
+        if (/^bi\s+bi-[a-z0-9-]+$/i.test(s)) return s;
+        // Allow RemixIcons pasted as "ri-award-line" OR "ri ri-award-line"
+        if (/^ri-[a-z0-9-]+$/i.test(s)) return s;
+        if (/^ri\s+ri-[a-z0-9-]+$/i.test(s)) return s.replace(/^ri\s+/, "");
+        // Allow generic safe icon class (e.g. from Bootstrap snippets with extra modifier)
+        if (/^[a-z0-9][a-z0-9 _-]{1,64}$/i.test(s) && (/\bbi-[a-z0-9-]+/i.test(s) || /\bri-[a-z0-9-]+/i.test(s))) {
+            return s;
+        }
+        return "";
+    }
+
+    window.isCustomImageIcon = isImageIcon;
+
     window.detectIcon = function (text, context = "skill") {
         const set = RULE_SETS[context] || RULE_SETS.skill;
         const input = String(text || "").trim();
@@ -222,12 +267,36 @@ and info icons based purely on text — zero manual selection.
         return { icon: set.fallback, matched: false };
     };
 
+    // Custom icon/logo ALWAYS takes priority when provided; otherwise auto-detects.
     window.resolveIcon = function (text, context = "skill", explicitIcon = "") {
-        const res = window.detectIcon(text, context);
-        if (res.matched) return res.icon;
-        const clean = String(explicitIcon || "").trim();
-        if (clean && /^ri-[a-z0-9-]+$/i.test(clean)) return clean;
-        return res.icon;
+        const custom = String(explicitIcon || "").trim();
+        if (custom) {
+            if (isImageIcon(custom)) return custom;
+            const cls = normalizeIconClass(custom);
+            if (cls) return cls;
+        }
+        return window.detectIcon(text, context).icon;
+    };
+
+    // Returns safe HTML: <img> for uploaded/URL logos, or <i class="..."></i> for Bootstrap/RemixIcon classes.
+    window.renderIconHtml = function (text, context = "skill", explicitIcon = "", imgClass = "custom-icon-img") {
+        const resolved = window.resolveIcon(text, context, explicitIcon);
+        if (isImageIcon(resolved)) {
+            return `<img src="${escAttr(resolved)}" alt="" class="${escAttr(imgClass)}" loading="lazy">`;
+        }
+        return `<i class="${escAttr(resolved)}"></i>`;
+    };
+
+    // Also allow extracting `<i class="bi bi-..."></i>` pasted straight from Bootstrap Icons / RemixIcon docs!
+    window.parseIconInput = function (raw) {
+        const s = String(raw || "").trim();
+        if (!s) return "";
+        const classMatch = s.match(/class\s*=\s*["']([^"']+)["']/i);
+        if (classMatch) {
+            return normalizeIconClass(classMatch[1]) || classMatch[1].trim();
+        }
+        if (isImageIcon(s)) return s;
+        return normalizeIconClass(s) || s;
     };
 
     window.resolveAchievementAccent = function (category, title) {

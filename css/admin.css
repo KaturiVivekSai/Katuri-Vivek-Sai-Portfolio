@@ -864,3 +864,87 @@ PORTFOLIO ADMIN DASHBOARD STYLES (Clean, Modern, Collapsible)
         grid-template-columns:1fr 1fr auto;
     }
 }
+
+/* CUSTOM ICON / LOGO FIELD */
+.a-auto-icon img{
+    width:20px;
+    height:20px;
+    object-fit:contain;
+    border-radius:4px;
+    display:block;
+}
+.a-auto-icon.sm img{
+    width:16px;
+    height:16px;
+}
+.a-icon-row{
+    display:flex;
+    align-items:center;
+    gap:8px;
+}
+.a-icon-preview{
+    width:38px;
+    height:38px;
+    flex-shrink:0;
+    border-radius:10px;
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    background:rgba(59,130,246,.14);
+    border:1px solid rgba(59,130,246,.32);
+    color:#60a5fa;
+    font-size:18px;
+    overflow:hidden;
+}
+.a-icon-preview img{
+    width:22px;
+    height:22px;
+    object-fit:contain;
+}
+
+/* INSTANT GITHUB SYNC STATUS */
+.a-gh-row{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:center;
+    gap:10px;
+    margin-bottom:12px;
+}
+.a-gh-pill{
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    padding:5px 12px;
+    border-radius:20px;
+    font-size:12px;
+    font-weight:600;
+}
+.a-gh-pill.on{
+    background:rgba(16,185,129,.12);
+    border:1px solid rgba(16,185,129,.35);
+    color:#6ee7b7;
+}
+.a-gh-pill.off{
+    background:rgba(245,158,11,.1);
+    border:1px solid rgba(245,158,11,.32);
+    color:#fcd34d;
+}
+.a-media-badge{
+    display:inline-flex;
+    align-items:center;
+    width:fit-content;
+    margin-top:2px;
+    padding:2px 8px;
+    border-radius:999px;
+    font-size:10.5px;
+    font-weight:700;
+    letter-spacing:.3px;
+}
+.a-media-badge.used{
+    background:rgba(16,185,129,.14);
+    color:#6ee7b7;
+}
+.a-media-badge.unused{
+    background:rgba(239,68,68,.16);
+    color:#fca5a5;
+}
